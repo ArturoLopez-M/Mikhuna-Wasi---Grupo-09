@@ -16,7 +16,7 @@ backend/     Lambdas en Node.js + TypeScript (una por módulo del diagrama)
   db/        schema.sql y seed.sql de PostgreSQL
   src/
     lambdas/ lectura-config (REST y WebSocket), pedidos, cocina, pagos y
-             delivery (consumidores SQS)
+             delivery (consumidores SQS), autorizador-ws y notificaciones
     core/    despacho de rutas, identidad, adaptadores REST y SQS
     modules/ lógica de negocio por módulo (src/modules/<nombre>/)
   scripts/   build.mjs: empaqueta cada Lambda en dist/<nombre>/index.js
@@ -102,9 +102,9 @@ Comparación del repositorio con el informe de diseño. Leyenda: ✅ implementad
 | Productos, `/me`, configuración por restaurante (RNF08) | ✅ | `modules/products`, `modules/restaurant` |
 | Delivery y rol repartidor | ✅ | `modules/delivery`, Lambda `delivery` |
 | Lambda por módulo con SQS + DLQ (RNF01/RNF07) | 🟡 | `src/lambdas/` (las 5 del diagrama); colas y DLQ no están en Terraform |
-| WebSocket y avisos en tiempo real (RNF02/RNF03) | ✅ | backend: `core/websocket.ts`, `core/realtime.ts`; frontend: `realtime/connection.ts` con polling de respaldo |
+| WebSocket y avisos en tiempo real (RNF02/RNF03) | 🟡 | backend: Autorizador WebSocket, eventos en EventBridge (`core/events.ts`), tabla Conexiones en DynamoDB (`core/connections.ts`) y Lambda de Notificaciones con avisos por rol (`config/notificationRoles.ts`); frontend: `realtime/connection.ts` con polling de respaldo. El bus, la regla, la DLQ, la tabla y los endpoints no están en Terraform |
 | Aurora Serverless v2 multi-AZ, RDS Proxy, VPC (RNF04/RNF06) | ❌ | Terraform no los define |
-| ElastiCache (duplicados, conexiones, caché de lectura) | 🟡 | `core/cache.ts`; el clúster no está en Terraform |
+| ElastiCache (duplicados y caché de lectura) | 🟡 | `core/cache.ts`; el clúster no está en Terraform |
 | WAF, CloudFront, Route 53 | ❌ | |
 | AWS Backup diario/semanal/PITR (RNF11) | ❌ | |
 | Alarmas CloudWatch + SNS (RNF10) | ❌ | solo existe un log group |

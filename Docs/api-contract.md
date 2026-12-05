@@ -28,7 +28,7 @@ El camino de cada petición sigue el diagrama de arquitectura:
 | `POST /orders/{id}/payment` | Registro de Pagos |
 | `POST /orders/{id}/dispatch`, `/deliver`, `/delivery-failed`, `/assign` | Delivery |
 
-- El **resultado** de una escritura tiene el mismo `status` y cuerpo que describe cada endpoint (por ejemplo `201` con el pedido, o `409 INVALID_ORDER_STATUS`). Llega por WebSocket como `{ "type": "write.result", "requestId", "status", "body" }` (sección 6.6) y también queda en CloudWatch Logs como `WRITE_RESULT`.
+- El **resultado** de una escritura tiene el mismo `status` y cuerpo que describe cada endpoint (por ejemplo `201` con el pedido, o `409 INVALID_ORDER_STATUS`). La Lambda del módulo lo publica en EventBridge y llega por WebSocket solo a quien hizo la operación, como `{ "type": "write.result", "requestId", "status", "body" }` (sección 6.6). También queda en CloudWatch Logs como `WRITE_RESULT`.
 - Los errores de negocio (`400`, `403`, `404`, `409`) no se reintentan. Un error técnico (base caída, por ejemplo) devuelve el mensaje a la cola; tras **3 intentos** fallidos pasa a la **DLQ** y se dispara una alarma.
 
 ## 2. Autenticación y aislamiento
@@ -270,14 +270,33 @@ El MVP registra el pago informado por el cajero; no procesa cobros reales.
 
 ### 6.6 Tiempo real (WebSocket)
 
-Conexión: `wss://<api-websocket>/<etapa>?token=<access_token>`. El navegador no puede enviar cabeceras al abrir un WebSocket, por eso el **access token** de Cognito va en `token`. Al conectar (`$connect`), la Lambda **Lectura y Configuración** valida el token igual que en REST, busca al usuario en `users` y registra la conexión en ElastiCache por restaurante y por usuario. Sin token o con token inválido la conexión se rechaza (`401`); usuario sin acceso, `403`; si ElastiCache no está disponible, `503` y la pantalla usa el polling.
+Conexión: `wss://<api-websocket>/<etapa>?token=<access_token>`. El navegador no puede enviar cabeceras al abrir un WebSocket, por eso el **access token** de Cognito va en `token`.
+
+- **Al conectar (`$connect`)**, el **Autorizador WebSocket** valida el token igual que en REST (firma, emisor, vencimiento, tipo `access` y `client_id`). Sin token o con token inválido la conexión se rechaza (`401`) y el intento queda registrado como `ACCESS_DENIED`. Si el token es válido, la Lambda **Lectura y Configuración** busca al usuario en `users` (usuario sin acceso: `403`) y registra la conexión en la tabla **Conexiones** de DynamoDB con su restaurante, usuario y rol. Si la tabla no está disponible responde `503` y la pantalla usa el polling.
+- **Al desconectar (`$disconnect`)** se borra la conexión. Las conexiones vencen a las 2 horas, como las de API Gateway WebSocket, y la tabla las elimina sola (TTL).
+- **Avisos.** Cuando una Lambda de módulo termina una escritura, o Lectura y Configuración guarda la modalidad, publica un evento en **EventBridge** (fuente `mikhuna-wasi`; el `detail-type` es el tipo de evento). Una regla lo entrega a la Lambda de **Notificaciones**, que consulta la tabla Conexiones y envía el aviso solo a las pantallas que corresponden de ese restaurante. Si un envío falla, EventBridge reintenta y lo que no se pudo entregar queda en una DLQ con alarma. Un aviso puede llegar repetido tras un reintento; como trae el estado completo, la pantalla lo aplica igual.
+
+Eventos y roles que los reciben. El mapa está en `backend/src/config/notificationRoles.ts`; el administrador recibe siempre todos los eventos de su restaurante:
+
+| Evento | Operación | Roles (además del administrador) |
+|---|---|---|
+| `order.created` | Crear pedido | cocina |
+| `order.preparing` | Iniciar preparación | mesero |
+| `order.ready` | Marcar listo | mesero |
+| `order.paid` | Registrar pago | mesero y cajero |
+| `order.cancelled` | Cancelar pedido | cocina, mesero y cajero |
+| `delivery.updated` | Asignar, despachar, entregar o marcar fallida una entrega | repartidor |
+| `config.updated` | Cambiar la modalidad del restaurante | todos |
 
 Mensajes que envía el servidor (el cliente no envía nada; las acciones van por REST):
 
 | `type` | A quién | Contenido |
 |---|---|---|
-| `write.result` | Solo al usuario que hizo la escritura (todas sus pantallas) | `{ requestId, status, body }`, con el mismo `status` y cuerpo de la sección 6.4 o 6.5, también si es un error |
-| `order.updated` | Todo el restaurante | `{ order }`, el pedido completo. Solo si la escritura tuvo éxito |
+| `write.result` | Solo al usuario que hizo la escritura (todas sus pantallas), sea cual sea su rol | `{ requestId, status, body }`, con el mismo `status` y cuerpo de la sección 6.4 o 6.5, también si es un error |
+| `order.updated` | Los roles del evento en ese restaurante | `{ event, order }`: el evento de la tabla anterior y el pedido completo. Solo si la escritura tuvo éxito |
+| `config.updated` | Todas las pantallas del restaurante | `{ config }` (sección 6.9) |
+
+Tabla Conexiones (la crea Terraform): clave `connectionId`; índice `restaurante-rol` (`restaurantId`, `role`) e índice `usuario` (`userId`), los dos con proyección completa; TTL sobre `expiresAt`.
 
 Respaldo (RNF03): si no llega ningún mensaje durante 5 segundos con la conexión caída, el frontend muestra la hora de la última actualización y consulta `GET /api/v1/orders` cada 15 segundos hasta reconectar.
 
@@ -285,7 +304,7 @@ Respaldo (RNF03): si no llega ningún mensaje durante 5 segundos con la conexió
 
 - **Duplicados (RNF02):** antes de procesar un mensaje de la cola, la Lambda revisa si su `requestId` ya se procesó (`dedup:done:<id>`, 24 h) o si otra Lambda lo está procesando (`dedup:lock:<id>`, 30 s). Si ya se procesó, se descarta sin tocar la base; si está en proceso, vuelve a la cola. La idempotencia en la base (sección 6.4) sigue siendo la red de seguridad.
 - **Caché de lectura:** `GET /api/v1/orders/{id}` se guarda 60 s con el restaurante en la clave. Las Lambdas de escritura la borran cuando el pedido cambia.
-- **Sin ElastiCache el sistema sigue funcionando (RNF07):** se procesa sin la revisión de duplicados (la base los evita), se lee directo de Aurora y no hay avisos en tiempo real.
+- **Sin ElastiCache el sistema sigue funcionando (RNF07):** se procesa sin la revisión de duplicados (la base los evita) y se lee directo de Aurora. Los avisos en tiempo real no dependen de ElastiCache.
 
 ### 6.8 Delivery
 
@@ -319,7 +338,7 @@ Todas van por la cola de **Delivery**; su resultado es `200` con el pedido compl
 Cuerpo y respuesta: `{ "serviceMode": "dine_in" | "delivery" | "both" }` (RNF08).
 
 - Solo cambia el restaurante del admin autenticado. Se guarda en la instancia de escritura; si falla, la configuración anterior queda intacta y el admin recibe el error.
-- Al guardar, todas las pantallas del restaurante reciben por WebSocket `{ "type": "config.updated", "config": { "serviceMode": ... } }`.
+- Al guardar, se publica el evento `config.updated` en EventBridge y todas las pantallas del restaurante reciben por WebSocket `{ "type": "config.updated", "config": { "serviceMode": ... } }` (sección 6.6).
 - Los pedidos se validan contra la modalidad dentro de la misma transacción en que se crean.
 
 ## 7. Limitaciones conocidas del MVP
