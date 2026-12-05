@@ -88,24 +88,24 @@ En `.env` van las URLs de API Gateway (REST y WebSocket) y el App Client de Cogn
 
 ## Estado de implementación
 
-Comparación del repositorio con el informe de diseño. Leyenda: ✅ implementado · 🟡 parcial · ❌ ausente.
+Comparación del repositorio con el informe de diseño. Leyenda: Completado, En curso, Pendiente.
 
 | Requisito / componente | Estado | Dónde |
 |---|---|---|
-| Pedidos: crear, listar, ver, preparar, listo, cancelar, pagar | ✅ | `backend/src/modules/orders/` |
-| Aislamiento por restaurante en cada consulta (RNF05) | ✅ | `repository.ts`, `service.ts`, claves foráneas compuestas en `schema.sql` |
-| Autorización por rol (RNF05) | ✅ | `middleware/requireRole.ts` |
-| Autenticación con Cognito (RNF05) | 🟡 | `core/identity.ts`; el autorizador y el User Pool no están en Terraform |
-| Registro de accesos rechazados (RNF05) | 🟡 | `core/dispatch.ts` (log JSON); falta alarma CloudWatch/SNS |
-| Idempotencia y duplicados (RNF01/RNF02) | ✅ | `Idempotency-Key` o `requestId` en la base; revisión en ElastiCache en `core/queue.ts` |
-| Historial auditable de pedidos y pagos (RNF12) | 🟡 | `order_status_history` + triggers de solo agregar; sin endpoint ni retención de 12 meses automatizada |
-| Productos, `/me`, configuración por restaurante (RNF08) | ✅ | `modules/products`, `modules/restaurant` |
-| Delivery y rol repartidor | ✅ | `modules/delivery`, Lambda `delivery` |
-| Lambda por módulo con SQS + DLQ (RNF01/RNF07) | 🟡 | `src/lambdas/` (las 5 del diagrama); colas y DLQ no están en Terraform |
-| WebSocket y avisos en tiempo real (RNF02/RNF03) | 🟡 | backend: Autorizador WebSocket, eventos en EventBridge (`core/events.ts`), tabla Conexiones en DynamoDB (`core/connections.ts`) y Lambda de Notificaciones con avisos por rol (`config/notificationRoles.ts`); frontend: `realtime/connection.ts` con polling de respaldo. El bus, la regla, la DLQ, la tabla y los endpoints no están en Terraform |
-| Aurora Serverless v2 multi-AZ, RDS Proxy, VPC (RNF04/RNF06) | ❌ | Terraform no los define |
-| ElastiCache (duplicados y caché de lectura) | 🟡 | `core/cache.ts`; el clúster no está en Terraform |
-| WAF, CloudFront, Route 53 | ❌ | |
-| AWS Backup diario/semanal/PITR (RNF11) | ❌ | |
-| Alarmas CloudWatch + SNS (RNF10) | ❌ | solo existe un log group |
-| Frontend web adaptable por rol (RNF09) | ✅ | `frontend/`; falta subirlo a S3 con Terraform |
+| Pedidos: crear, listar, ver, preparar, listo, cancelar, pagar | Completado | `backend/src/modules/orders/` |
+| Aislamiento por restaurante en cada consulta (RNF05) | Completado | `repository.ts`, `service.ts`, claves foráneas compuestas en `schema.sql` |
+| Autorización por rol (RNF05) | Completado | `middleware/requireRole.ts` |
+| Autenticación con Cognito (RNF05) | En curso | `core/identity.ts`; el autorizador y el User Pool no están en Terraform |
+| Registro de accesos rechazados (RNF05) | En curso | `core/dispatch.ts` (log JSON); falta alarma CloudWatch/SNS |
+| Idempotencia y duplicados (RNF01/RNF02) | Completado | `Idempotency-Key` o `requestId` en la base; revisión en ElastiCache en `core/queue.ts` |
+| Historial auditable de pedidos y pagos (RNF12) | En curso | `order_status_history` + triggers de solo agregar; sin endpoint ni retención de 12 meses automatizada |
+| Productos, `/me`, configuración por restaurante (RNF08) | Completado | `modules/products`, `modules/restaurant` |
+| Delivery y rol repartidor | Completado | `modules/delivery`, Lambda `delivery` |
+| Lambda por módulo con SQS + DLQ (RNF01/RNF07) | En curso | `src/lambdas/` (las 5 del diagrama); colas y DLQ no están en Terraform |
+| WebSocket y avisos en tiempo real (RNF02/RNF03) | En curso | backend: Autorizador WebSocket, eventos en EventBridge (`core/events.ts`), tabla Conexiones en DynamoDB (`core/connections.ts`) y Lambda de Notificaciones con avisos por rol (`config/notificationRoles.ts`); frontend: `realtime/connection.ts` con polling de respaldo. El bus, la regla, la DLQ, la tabla y los endpoints no están en Terraform |
+| Aurora Serverless v2 multi-AZ, RDS Proxy, VPC (RNF04/RNF06) | Pendiente | Terraform no los define |
+| ElastiCache (duplicados y caché de lectura) | En curso | `core/cache.ts`; el clúster no está en Terraform |
+| WAF, CloudFront, Route 53 | Pendiente | |
+| AWS Backup diario/semanal/PITR (RNF11) | Pendiente | |
+| Alarmas CloudWatch + SNS (RNF10) | Pendiente | solo existe un log group |
+| Frontend web adaptable por rol (RNF09) | Completado | `frontend/`; falta subirlo a S3 con Terraform |
