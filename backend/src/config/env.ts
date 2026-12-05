@@ -25,6 +25,9 @@ const envSchema = z.object({
   // Bus de EventBridge donde se publican los eventos de negocio. Sin él la
   // escritura funciona igual, pero no hay avisos en tiempo real.
   EVENT_BUS_NAME: optional(z.string().min(1)),
+  // Tabla Conexiones de DynamoDB. La usa Lectura y Configuración para
+  // registrar las conexiones del WebSocket.
+  CONNECTIONS_TABLE: optional(z.string().min(1)),
 });
 
 // Autorizador WebSocket (fuera de la VPC): solo necesita Cognito para validar

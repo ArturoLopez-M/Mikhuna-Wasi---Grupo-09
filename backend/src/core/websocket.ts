@@ -1,9 +1,8 @@
 import type { Database } from "../db/pool";
 import type { AuthIdentity } from "../types/auth";
 import { HttpError } from "../utils/httpError";
-import { type Cache, tryCache } from "./cache";
+import type { ConnectionStore } from "./connections";
 import { errorResult } from "./dispatch";
-import { registerConnection, removeConnection } from "./realtime";
 import type { ResolveIdentity } from "./types";
 
 // Lo que se usa del evento de API Gateway WebSocket. En $connect,
@@ -17,7 +16,7 @@ export interface WebSocketEvent {
 }
 
 export interface WebSocketDeps {
-  cache?: Cache;
+  connections?: ConnectionStore;
   resolve: ResolveIdentity;
 }
 
@@ -26,8 +25,9 @@ export interface WebSocketResult {
 }
 
 // $connect: el Autorizador WebSocket ya validó el token de Cognito. Aquí se
-// busca al usuario en la base con su `sub` y se registra la conexión. Si no
-// llega el `sub`, se rechaza (falla cerrado).
+// busca al usuario en la base con su `sub` y se registra la conexión en la
+// tabla Conexiones con su restaurante y su rol. Si no llega el `sub`, se
+// rechaza (falla cerrado).
 async function connect(
   db: Database,
   event: WebSocketEvent,
@@ -48,10 +48,15 @@ async function connect(
     throw err;
   }
 
-  // Sin ElastiCache no hay dónde registrar la conexión: se rechaza y la
-  // pantalla usa el polling cada 15 s (RNF03).
-  if (!deps.cache) return { statusCode: 503 };
-  await registerConnection(deps.cache, event.requestContext.connectionId, identity);
+  // Sin la tabla Conexiones no hay dónde registrar la conexión: se rechaza y
+  // la pantalla usa la consulta cada 15 s (RNF03).
+  if (!deps.connections) return { statusCode: 503 };
+  try {
+    await deps.connections.save(event.requestContext.connectionId, identity);
+  } catch (err) {
+    console.error("No se pudo registrar la conexión en DynamoDB:", err);
+    return { statusCode: 503 };
+  }
   return { statusCode: 200 };
 }
 
@@ -65,8 +70,13 @@ export async function handleWebSocketEvent(
   if (routeKey === "$connect") return connect(db, event, deps);
 
   if (routeKey === "$disconnect") {
-    const cache = deps.cache;
-    if (cache) await tryCache(() => removeConnection(cache, connectionId), undefined);
+    // Si el borrado falla, el TTL de la tabla la elimina al vencer y
+    // Notificaciones la descarta al recibir Gone.
+    try {
+      await deps.connections?.remove(connectionId);
+    } catch (err) {
+      console.error("No se pudo borrar la conexión de DynamoDB:", err);
+    }
     return { statusCode: 200 };
   }
 

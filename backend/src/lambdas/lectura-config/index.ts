@@ -1,7 +1,7 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from "aws-lambda";
 import { resolveIdentity } from "../../core/identity";
 import { handleRestEvent, toProxyResult } from "../../core/rest";
-import { getCache, getDb, getEvents, getReadDb } from "../../core/runtime";
+import { getCache, getConnections, getDb, getEvents, getReadDb } from "../../core/runtime";
 import { handleWebSocketEvent, type WebSocketEvent } from "../../core/websocket";
 import { ordersReadRoutes } from "../../modules/orders/routes";
 import { productRoutes } from "../../modules/products/routes";
@@ -14,7 +14,7 @@ import { profileRoutes, restaurantRoutes } from "../../modules/restaurant/routes
 //     guarda la configuración (modalidad y menú) en la de escritura.
 //   - API Gateway WebSocket la invoca al abrir ($connect), después de que el
 //     Autorizador WebSocket validó el token, y al cerrar ($disconnect) una
-//     conexión, para registrarla en ElastiCache.
+//     conexión, para registrarla en la tabla Conexiones de DynamoDB.
 export const routes = [...ordersReadRoutes, ...profileRoutes, ...restaurantRoutes, ...productRoutes];
 
 function isWebSocket(event: unknown): event is WebSocketEvent {
@@ -27,7 +27,7 @@ export async function handler(
 ): Promise<APIGatewayProxyResult | { statusCode: number }> {
   if (isWebSocket(event)) {
     return handleWebSocketEvent(getReadDb(), event, {
-      cache: getCache(),
+      connections: getConnections(),
       resolve: resolveIdentity,
     });
   }

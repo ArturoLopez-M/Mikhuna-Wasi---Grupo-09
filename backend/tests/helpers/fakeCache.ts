@@ -4,7 +4,6 @@ import type { Notifier } from "../../src/core/realtime";
 // ElastiCache en memoria. `down = true` simula que no responde.
 export function fakeCache() {
   const values = new Map<string, string>();
-  const sets = new Map<string, Set<string>>();
   const state = { down: false };
 
   const guard = () => {
@@ -26,22 +25,9 @@ export function fakeCache() {
       guard();
       values.delete(key);
     },
-    async addToSet(key, member) {
-      guard();
-      if (!sets.has(key)) sets.set(key, new Set());
-      sets.get(key)!.add(member);
-    },
-    async removeFromSet(key, member) {
-      guard();
-      sets.get(key)?.delete(member);
-    },
-    async members(key) {
-      guard();
-      return [...(sets.get(key) ?? [])];
-    },
   };
 
-  return { cache, values, sets, state };
+  return { cache, values, state };
 }
 
 // WebSocket simulado: guarda lo enviado a cada conexión. Las conexiones en

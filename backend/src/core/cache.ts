@@ -7,9 +7,6 @@ export interface Cache {
   // Con onlyIfAbsent = true es un SET NX: devuelve false si la clave ya existía.
   set(key: string, value: string, ttlSeconds: number, onlyIfAbsent?: boolean): Promise<boolean>;
   del(key: string): Promise<void>;
-  addToSet(key: string, member: string, ttlSeconds: number): Promise<void>;
-  removeFromSet(key: string, member: string): Promise<void>;
-  members(key: string): Promise<string[]>;
 }
 
 export function createRedisCache(url: string): Cache {
@@ -37,13 +34,6 @@ export function createRedisCache(url: string): Cache {
     async del(key) {
       await redis.del(key);
     },
-    async addToSet(key, member, ttlSeconds) {
-      await redis.multi().sadd(key, member).expire(key, ttlSeconds).exec();
-    },
-    async removeFromSet(key, member) {
-      await redis.srem(key, member);
-    },
-    members: (key) => redis.smembers(key),
   };
 }
 

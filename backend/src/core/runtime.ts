@@ -1,6 +1,7 @@
 import { type Env, loadEnv } from "../config/env";
 import { createDatabase, type Database } from "../db/pool";
 import { type Cache, createRedisCache } from "./cache";
+import { type ConnectionStore, createDynamoConnectionStore } from "./connections";
 import { createEventBridgePublisher, type EventPublisher } from "./events";
 
 // Clientes creados una vez por contenedor de Lambda y reutilizados entre
@@ -10,6 +11,7 @@ let db: Database | undefined;
 let readDb: Database | undefined;
 let cache: Cache | undefined;
 let events: EventPublisher | undefined;
+let connections: ConnectionStore | undefined;
 
 function getEnv(): Env {
   return (env ??= loadEnv());
@@ -38,4 +40,11 @@ export function getEvents(): EventPublisher | undefined {
   const { EVENT_BUS_NAME } = getEnv();
   if (!EVENT_BUS_NAME) return undefined;
   return (events ??= createEventBridgePublisher(EVENT_BUS_NAME));
+}
+
+// Tabla Conexiones (DynamoDB), por su endpoint privado dentro de la VPC.
+export function getConnections(): ConnectionStore | undefined {
+  const { CONNECTIONS_TABLE } = getEnv();
+  if (!CONNECTIONS_TABLE) return undefined;
+  return (connections ??= createDynamoConnectionStore(CONNECTIONS_TABLE));
 }

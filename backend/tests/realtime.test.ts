@@ -2,7 +2,6 @@ import type { APIGatewayProxyEvent, SQSEvent } from "aws-lambda";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { orderCacheKey } from "../src/core/cache";
 import { createQueueHandler } from "../src/core/queue";
-import { registerConnection } from "../src/core/realtime";
 import { handleRestEvent } from "../src/core/rest";
 import type { ResolveIdentity } from "../src/core/types";
 import { handleWebSocketEvent } from "../src/core/websocket";
@@ -11,6 +10,7 @@ import { routes as lecturaRoutes } from "../src/lambdas/lectura-config/index";
 import { HttpError } from "../src/utils/httpError";
 import { asRole } from "./helpers/auth";
 import { fakeCache } from "./helpers/fakeCache";
+import { fakeConnections } from "./helpers/fakeConnections";
 import { fakeEvents } from "./helpers/fakeEvents";
 import { ORDER, RESTAURANT, USER, orderView, scriptedDb, type Handler } from "./helpers/scriptedDb";
 
@@ -36,17 +36,20 @@ describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
     },
   });
 
-  it("con el sub del autorizador registra la conexión por restaurante y por usuario", async () => {
-    const c = fakeCache();
+  it("con el sub del autorizador registra la conexión con su restaurante, usuario y rol", async () => {
+    const c = fakeConnections();
     const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
-      cache: c.cache,
+      connections: c.connections,
       resolve: resolveKitchen,
     });
 
     expect(res.statusCode).toBe(200);
-    expect([...c.sets.get(`ws:restaurant:${RESTAURANT}`)!]).toEqual(["c1"]);
-    expect([...c.sets.get(`ws:user:${USER}`)!]).toEqual(["c1"]);
-    expect(JSON.parse(c.values.get("ws:conn:c1")!)).toEqual(kitchen);
+    expect(c.rows.get("c1")).toMatchObject({
+      connectionId: "c1",
+      restaurantId: RESTAURANT,
+      userId: USER,
+      role: "kitchen",
+    });
   });
 
   it.each([
@@ -54,29 +57,43 @@ describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
     ["con sub vacío", ""],
   ])("%s: 401 y no se registra (falla cerrado)", async (_n, sub) => {
     quiet();
-    const c = fakeCache();
+    const c = fakeConnections();
     const res = await handleWebSocketEvent(scriptedDb().db, event(sub), {
-      cache: c.cache,
+      connections: c.connections,
       resolve: resolveKitchen,
     });
 
     expect(res.statusCode).toBe(401);
-    expect(c.sets.size).toBe(0);
+    expect(c.rows.size).toBe(0);
   });
 
-  it("usuario sin acceso en la base: 403", async () => {
+  it("usuario sin acceso en la base: 403 y no se registra", async () => {
     quiet();
+    const c = fakeConnections();
     const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
-      cache: fakeCache().cache,
+      connections: c.connections,
       resolve: async () => {
         throw new HttpError(403, "FORBIDDEN", "El usuario no tiene acceso al sistema");
       },
     });
+
     expect(res.statusCode).toBe(403);
+    expect(c.rows.size).toBe(0);
   });
 
-  it("sin ElastiCache se rechaza con 503: la pantalla usa el polling", async () => {
+  it("sin la tabla Conexiones configurada se rechaza con 503: la pantalla consulta cada 15 s", async () => {
     const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
+      resolve: resolveKitchen,
+    });
+    expect(res.statusCode).toBe(503);
+  });
+
+  it("si DynamoDB no responde, 503", async () => {
+    quiet();
+    const c = fakeConnections();
+    c.state.down = true;
+    const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
+      connections: c.connections,
       resolve: resolveKitchen,
     });
     expect(res.statusCode).toBe(503);
@@ -84,20 +101,29 @@ describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
 });
 
 describe("WebSocket $disconnect", () => {
-  it("borra la conexión de todos los registros", async () => {
-    const c = fakeCache();
-    await registerConnection(c.cache, "c1", kitchen);
+  const disconnect = { requestContext: { routeKey: "$disconnect", connectionId: "c1" } };
 
-    const res = await handleWebSocketEvent(
-      scriptedDb().db,
-      { requestContext: { routeKey: "$disconnect", connectionId: "c1" } },
-      { cache: c.cache, resolve: resolveKitchen },
-    );
+  it("borra la conexión de la tabla", async () => {
+    const c = fakeConnections([{ connectionId: "c1", restaurantId: RESTAURANT, userId: USER, role: "kitchen" }]);
+
+    const res = await handleWebSocketEvent(scriptedDb().db, disconnect, {
+      connections: c.connections,
+      resolve: resolveKitchen,
+    });
 
     expect(res.statusCode).toBe(200);
-    expect(c.sets.get(`ws:restaurant:${RESTAURANT}`)!.size).toBe(0);
-    expect(c.sets.get(`ws:user:${USER}`)!.size).toBe(0);
-    expect(c.values.has("ws:conn:c1")).toBe(false);
+    expect(c.rows.has("c1")).toBe(false);
+  });
+
+  it("si DynamoDB falla responde 200 igual: el TTL la borra al vencer", async () => {
+    quiet();
+    const c = fakeConnections();
+    c.state.down = true;
+    const res = await handleWebSocketEvent(scriptedDb().db, disconnect, {
+      connections: c.connections,
+      resolve: resolveKitchen,
+    });
+    expect(res.statusCode).toBe(200);
   });
 });
 
