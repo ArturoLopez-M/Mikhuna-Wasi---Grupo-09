@@ -1,7 +1,7 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from "aws-lambda";
 import { resolveIdentity } from "../../core/identity";
 import { handleRestEvent, toProxyResult } from "../../core/rest";
-import { getCache, getDb, getNotifier, getReadDb, getVerifier } from "../../core/runtime";
+import { getCache, getDb, getNotifier, getReadDb } from "../../core/runtime";
 import { handleWebSocketEvent, type WebSocketEvent } from "../../core/websocket";
 import { ordersReadRoutes } from "../../modules/orders/routes";
 import { productRoutes } from "../../modules/products/routes";
@@ -12,8 +12,9 @@ import { profileRoutes, restaurantRoutes } from "../../modules/restaurant/routes
 //     perfil y configuración, porque el usuario espera la respuesta en
 //     pantalla. Lee de ElastiCache o de la instancia de lectura de Aurora y
 //     guarda la configuración (modalidad y menú) en la de escritura.
-//   - API Gateway WebSocket la invoca al abrir ($connect) y cerrar
-//     ($disconnect) una conexión, para registrarla en ElastiCache.
+//   - API Gateway WebSocket la invoca al abrir ($connect), después de que el
+//     Autorizador WebSocket validó el token, y al cerrar ($disconnect) una
+//     conexión, para registrarla en ElastiCache.
 export const routes = [...ordersReadRoutes, ...profileRoutes, ...restaurantRoutes, ...productRoutes];
 
 function isWebSocket(event: unknown): event is WebSocketEvent {
@@ -27,7 +28,6 @@ export async function handler(
   if (isWebSocket(event)) {
     return handleWebSocketEvent(getReadDb(), event, {
       cache: getCache(),
-      verifyToken: getVerifier(),
       resolve: resolveIdentity,
     });
   }

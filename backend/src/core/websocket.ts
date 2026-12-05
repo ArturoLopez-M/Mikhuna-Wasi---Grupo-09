@@ -1,4 +1,3 @@
-import type { VerifyToken } from "../auth/cognito";
 import type { Database } from "../db/pool";
 import type { AuthIdentity } from "../types/auth";
 import { HttpError } from "../utils/httpError";
@@ -7,15 +6,18 @@ import { errorResult } from "./dispatch";
 import { registerConnection, removeConnection } from "./realtime";
 import type { ResolveIdentity } from "./types";
 
-// Lo que se usa del evento de API Gateway WebSocket.
+// Lo que se usa del evento de API Gateway WebSocket. En $connect,
+// `authorizer.sub` lo pone el Autorizador WebSocket tras validar el token.
 export interface WebSocketEvent {
-  requestContext: { routeKey: string; connectionId: string };
-  queryStringParameters?: Record<string, string | undefined> | null;
+  requestContext: {
+    routeKey: string;
+    connectionId: string;
+    authorizer?: { sub?: unknown } | null;
+  };
 }
 
 export interface WebSocketDeps {
   cache?: Cache;
-  verifyToken?: VerifyToken;
   resolve: ResolveIdentity;
 }
 
@@ -23,11 +25,9 @@ export interface WebSocketResult {
   statusCode: number;
 }
 
-// $connect: el navegador no puede mandar cabeceras al abrir un WebSocket, así
-// que el access token de Cognito llega en ?token=. Se valida igual que en
-// REST (firma, emisor, vencimiento, tipo access y client_id) y luego se busca
-// al usuario en la base. Solo el personal autenticado recibe los cambios de
-// su restaurante (diagrama: "valida token (REST y WebSocket)").
+// $connect: el Autorizador WebSocket ya validó el token de Cognito. Aquí se
+// busca al usuario en la base con su `sub` y se registra la conexión. Si no
+// llega el `sub`, se rechaza (falla cerrado).
 async function connect(
   db: Database,
   event: WebSocketEvent,
@@ -36,18 +36,10 @@ async function connect(
   const ctx = { method: "WS", resource: "$connect" };
   let identity: AuthIdentity | undefined;
   try {
-    const token = event.queryStringParameters?.token;
-    if (!token || !deps.verifyToken) {
-      throw new HttpError(401, "UNAUTHENTICATED", "Falta el token de acceso");
+    const sub = event.requestContext.authorizer?.sub;
+    if (typeof sub !== "string" || sub === "") {
+      throw new HttpError(401, "UNAUTHENTICATED", "Autenticación requerida");
     }
-
-    let sub: string;
-    try {
-      ({ sub } = await deps.verifyToken(token));
-    } catch {
-      throw new HttpError(401, "UNAUTHENTICATED", "Token inválido o vencido");
-    }
-
     identity = await deps.resolve(db, sub);
   } catch (err) {
     if (err instanceof HttpError) {

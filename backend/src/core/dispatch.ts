@@ -21,7 +21,7 @@ interface LogContext {
 // restaurante (si se conocen), ruta y fecha/hora. Es una línea JSON para que
 // CloudWatch Logs pueda filtrarla con un metric filter y disparar una alarma.
 // Nunca se registra el token ni el cuerpo de la petición.
-function logAccessDenied(ctx: LogContext, err: HttpError): void {
+export function logAccessDenied(ctx: LogContext, err: HttpError): void {
   console.warn(
     JSON.stringify({
       event: "ACCESS_DENIED",

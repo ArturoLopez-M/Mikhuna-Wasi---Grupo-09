@@ -26,21 +26,19 @@ const resolveKitchen: ResolveIdentity = async () => kitchen;
 // ---------------------------------------------------------------------------
 // WebSocket: $connect y $disconnect (Lambda Lectura y Configuración)
 // ---------------------------------------------------------------------------
-describe("WebSocket $connect", () => {
-  const event = (token?: string) => ({
-    requestContext: { routeKey: "$connect", connectionId: "c1" },
-    queryStringParameters: token ? { token } : null,
+describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
+  const event = (sub?: string) => ({
+    requestContext: {
+      routeKey: "$connect",
+      connectionId: "c1",
+      authorizer: sub === undefined ? null : { sub },
+    },
   });
-  const verifyToken = async (t: string) => {
-    if (t !== "token-valido") throw new Error("firma inválida");
-    return { sub: "sub-cocina" };
-  };
 
-  it("con token válido registra la conexión por restaurante y por usuario", async () => {
+  it("con el sub del autorizador registra la conexión por restaurante y por usuario", async () => {
     const c = fakeCache();
-    const res = await handleWebSocketEvent(scriptedDb().db, event("token-valido"), {
+    const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
       cache: c.cache,
-      verifyToken,
       resolve: resolveKitchen,
     });
 
@@ -51,14 +49,13 @@ describe("WebSocket $connect", () => {
   });
 
   it.each([
-    ["sin token", undefined],
-    ["con token inválido", "token-falso"],
-  ])("%s: 401 y no se registra", async (_n, token) => {
+    ["sin contexto del autorizador", undefined],
+    ["con sub vacío", ""],
+  ])("%s: 401 y no se registra (falla cerrado)", async (_n, sub) => {
     quiet();
     const c = fakeCache();
-    const res = await handleWebSocketEvent(scriptedDb().db, event(token), {
+    const res = await handleWebSocketEvent(scriptedDb().db, event(sub), {
       cache: c.cache,
-      verifyToken,
       resolve: resolveKitchen,
     });
 
@@ -66,20 +63,10 @@ describe("WebSocket $connect", () => {
     expect(c.sets.size).toBe(0);
   });
 
-  it("sin Cognito configurado no se acepta ninguna conexión (falla cerrado)", async () => {
-    quiet();
-    const res = await handleWebSocketEvent(scriptedDb().db, event("token-valido"), {
-      cache: fakeCache().cache,
-      resolve: resolveKitchen,
-    });
-    expect(res.statusCode).toBe(401);
-  });
-
   it("usuario sin acceso en la base: 403", async () => {
     quiet();
-    const res = await handleWebSocketEvent(scriptedDb().db, event("token-valido"), {
+    const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
       cache: fakeCache().cache,
-      verifyToken,
       resolve: async () => {
         throw new HttpError(403, "FORBIDDEN", "El usuario no tiene acceso al sistema");
       },
@@ -88,8 +75,7 @@ describe("WebSocket $connect", () => {
   });
 
   it("sin ElastiCache se rechaza con 503: la pantalla usa el polling", async () => {
-    const res = await handleWebSocketEvent(scriptedDb().db, event("token-valido"), {
-      verifyToken,
+    const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
       resolve: resolveKitchen,
     });
     expect(res.statusCode).toBe(503);
