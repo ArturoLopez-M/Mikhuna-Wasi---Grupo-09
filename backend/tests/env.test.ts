@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadAuthorizerEnv, loadEnv } from "../src/config/env";
+import { loadAuthorizerEnv, loadEnv, loadNotificationsEnv } from "../src/config/env";
 
 const validUrl =
   "postgresql://postgres:clave_de_prueba@localhost:5432/mikhuna";
@@ -66,5 +66,26 @@ describe("loadAuthorizerEnv: Cognito del Autorizador WebSocket", () => {
     expect(() =>
       loadAuthorizerEnv({ COGNITO_USER_POOL_ID: "no-es-un-pool", COGNITO_CLIENT_ID: "abc123" }),
     ).toThrow(/COGNITO_USER_POOL_ID/);
+  });
+});
+
+describe("loadNotificationsEnv: Lambda de Notificaciones", () => {
+  const endpoint = "https://abc123.execute-api.us-east-2.amazonaws.com/dev";
+
+  it("necesita la tabla Conexiones y la URL del WebSocket, no la base", () => {
+    const env = loadNotificationsEnv({ CONNECTIONS_TABLE: "conexiones-dev", WEBSOCKET_ENDPOINT: endpoint });
+
+    expect(env).toEqual({ CONNECTIONS_TABLE: "conexiones-dev", WEBSOCKET_ENDPOINT: endpoint });
+  });
+
+  it("falla si falta alguna", () => {
+    expect(() => loadNotificationsEnv({ WEBSOCKET_ENDPOINT: endpoint })).toThrow(/CONNECTIONS_TABLE/);
+    expect(() => loadNotificationsEnv({ CONNECTIONS_TABLE: "conexiones-dev" })).toThrow(/WEBSOCKET_ENDPOINT/);
+  });
+
+  it("falla si la URL del WebSocket no es válida", () => {
+    expect(() =>
+      loadNotificationsEnv({ CONNECTIONS_TABLE: "conexiones-dev", WEBSOCKET_ENDPOINT: "no-es-url" }),
+    ).toThrow(/WEBSOCKET_ENDPOINT/);
   });
 });

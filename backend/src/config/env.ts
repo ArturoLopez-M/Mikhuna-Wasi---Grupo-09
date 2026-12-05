@@ -40,8 +40,18 @@ const authorizerEnvSchema = z.object({
   COGNITO_CLIENT_ID: z.string().min(1),
 });
 
+// Lambda de Notificaciones (fuera de la VPC): no usa la base, solo la tabla
+// Conexiones y la API del WebSocket.
+const notificationsEnvSchema = z.object({
+  CONNECTIONS_TABLE: z.string().min(1),
+  // URL de la etapa de API Gateway WebSocket:
+  // https://{api-id}.execute-api.{region}.amazonaws.com/{stage}
+  WEBSOCKET_ENDPOINT: z.url(),
+});
+
 export type Env = z.infer<typeof envSchema>;
 export type AuthorizerEnv = z.infer<typeof authorizerEnvSchema>;
+export type NotificationsEnv = z.infer<typeof notificationsEnvSchema>;
 
 // Valida las variables de entorno. Recibe el origen como parámetro para poder
 // probarlo sin tocar process.env. El error lista solo los nombres de las
@@ -65,4 +75,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
 
 export function loadAuthorizerEnv(source: NodeJS.ProcessEnv = process.env): AuthorizerEnv {
   return parseEnv(authorizerEnvSchema, source);
+}
+
+export function loadNotificationsEnv(
+  source: NodeJS.ProcessEnv = process.env,
+): NotificationsEnv {
+  return parseEnv(notificationsEnvSchema, source);
 }
