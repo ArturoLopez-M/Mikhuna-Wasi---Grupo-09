@@ -22,8 +22,9 @@ const envSchema = z.object({
   REDIS_URL: optional(
     z.string().regex(/^rediss?:\/\/.+/, "debe empezar con redis:// o rediss://"),
   ),
-  // URL de la etapa de API Gateway WebSocket, para avisar a las pantallas.
-  WEBSOCKET_ENDPOINT: optional(z.url()),
+  // Bus de EventBridge donde se publican los eventos de negocio. Sin él la
+  // escritura funciona igual, pero no hay avisos en tiempo real.
+  EVENT_BUS_NAME: optional(z.string().min(1)),
 });
 
 // Autorizador WebSocket (fuera de la VPC): solo necesita Cognito para validar

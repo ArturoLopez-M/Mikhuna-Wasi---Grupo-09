@@ -1,8 +1,7 @@
-import { createCognitoVerifier, type VerifyToken } from "../auth/cognito";
 import { type Env, loadEnv } from "../config/env";
 import { createDatabase, type Database } from "../db/pool";
 import { type Cache, createRedisCache } from "./cache";
-import { createWebSocketNotifier, type Notifier } from "./realtime";
+import { createEventBridgePublisher, type EventPublisher } from "./events";
 
 // Clientes creados una vez por contenedor de Lambda y reutilizados entre
 // invocaciones. RDS Proxy reparte y reutiliza las conexiones hacia Aurora.
@@ -10,8 +9,7 @@ let env: Env | undefined;
 let db: Database | undefined;
 let readDb: Database | undefined;
 let cache: Cache | undefined;
-let notifier: Notifier | undefined;
-let verifier: VerifyToken | undefined;
+let events: EventPublisher | undefined;
 
 function getEnv(): Env {
   return (env ??= loadEnv());
@@ -35,9 +33,9 @@ export function getCache(): Cache | undefined {
   return (cache ??= createRedisCache(REDIS_URL));
 }
 
-export function getNotifier(): Notifier | undefined {
-  const { WEBSOCKET_ENDPOINT } = getEnv();
-  if (!WEBSOCKET_ENDPOINT) return undefined;
-  return (notifier ??= createWebSocketNotifier(WEBSOCKET_ENDPOINT));
+// Bus de EventBridge donde los módulos publican los eventos de negocio.
+export function getEvents(): EventPublisher | undefined {
+  const { EVENT_BUS_NAME } = getEnv();
+  if (!EVENT_BUS_NAME) return undefined;
+  return (events ??= createEventBridgePublisher(EVENT_BUS_NAME));
 }
-

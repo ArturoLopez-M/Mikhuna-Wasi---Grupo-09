@@ -1,12 +1,12 @@
 import type { APIGatewayProxyEvent } from "aws-lambda";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { registerConnection } from "../src/core/realtime";
 import { handleRestEvent } from "../src/core/rest";
 import { routes as lecturaRoutes } from "../src/lambdas/lectura-config/index";
 import type { Role } from "../src/types/auth";
 import { REQUEST_ID, request, testApp } from "./helpers/api";
 import { asRole } from "./helpers/auth";
-import { fakeCache, fakeNotifier } from "./helpers/fakeCache";
+import { fakeCache } from "./helpers/fakeCache";
+import { fakeEvents } from "./helpers/fakeEvents";
 import {
   ORDER,
   P1,
@@ -91,32 +91,56 @@ describe("modalidad del restaurante (RNF08)", () => {
     expect(isolated(t.calls)).toBe(true);
   });
 
-  it("PATCH avisa por WebSocket a todas las pantallas del restaurante", async () => {
-    const c = fakeCache();
-    await registerConnection(c.cache, "pantalla-cocina", asRole("kitchen"));
-    const n = fakeNotifier();
+  const patchEvent = {
+    httpMethod: "PATCH",
+    resource: CONFIG,
+    pathParameters: null,
+    queryStringParameters: null,
+    headers: {},
+    body: '{"serviceMode":"dine_in"}',
+    isBase64Encoded: false,
+    requestContext: { requestId: "r", authorizer: { claims: { sub: "s" } } },
+  } as unknown as APIGatewayProxyEvent;
+
+  it("PATCH publica config.updated en EventBridge para su restaurante", async () => {
+    const e = fakeEvents();
     const t = scriptedDb([[/UPDATE restaurants/, () => [{ service_mode: "dine_in" }]]]);
 
-    await handleRestEvent(
-      t.db,
-      lecturaRoutes,
-      {
-        httpMethod: "PATCH",
-        resource: CONFIG,
-        pathParameters: null,
-        queryStringParameters: null,
-        headers: {},
-        body: '{"serviceMode":"dine_in"}',
-        isBase64Encoded: false,
-        requestContext: { requestId: "r", authorizer: { claims: { sub: "s" } } },
-      } as unknown as APIGatewayProxyEvent,
-      async () => asRole("admin"),
-      { cache: c.cache, writeDb: t.db, notifier: n.notifier },
-    );
+    await handleRestEvent(t.db, lecturaRoutes, patchEvent, async () => asRole("admin"), {
+      cache: fakeCache().cache,
+      writeDb: t.db,
+      events: e.events,
+    });
 
-    expect(n.sent).toEqual([
-      { connectionId: "pantalla-cocina", payload: { type: "config.updated", config: { serviceMode: "dine_in" } } },
+    expect(e.published).toEqual([
+      { type: "config.updated", restaurantId: RESTAURANT, userId: USER, config: { serviceMode: "dine_in" } },
     ]);
+  });
+
+  it("PATCH publica el evento aunque ElastiCache no esté configurada", async () => {
+    const e = fakeEvents();
+    const t = scriptedDb([[/UPDATE restaurants/, () => [{ service_mode: "dine_in" }]]]);
+
+    await handleRestEvent(t.db, lecturaRoutes, patchEvent, async () => asRole("admin"), {
+      writeDb: t.db,
+      events: e.events,
+    });
+
+    expect(e.published.map((p) => p.type)).toEqual(["config.updated"]);
+  });
+
+  it("si EventBridge falla, el cambio ya guardado responde 200", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const e = fakeEvents();
+    e.state.down = true;
+    const t = scriptedDb([[/UPDATE restaurants/, () => [{ service_mode: "dine_in" }]]]);
+
+    const res = await handleRestEvent(t.db, lecturaRoutes, patchEvent, async () => asRole("admin"), {
+      writeDb: t.db,
+      events: e.events,
+    });
+
+    expect(res.status).toBe(200);
   });
 
   it("si el guardado falla, no se toca la caché y el usuario recibe el error", async () => {

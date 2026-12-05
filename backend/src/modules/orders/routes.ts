@@ -67,6 +67,7 @@ export const pedidosRoutes: readonly Route[] = [
     method: "POST",
     resource: ORDERS,
     roles: ["admin", "waiter"],
+    event: "order.created",
     async handle(db, req) {
       const input = parseInput(createOrderSchema, req.body);
       const clientKey = parseInput(
@@ -90,6 +91,7 @@ export const pedidosRoutes: readonly Route[] = [
     method: "POST",
     resource: `${ORDER}/cancel`,
     roles: ["waiter", "admin"],
+    event: "order.cancelled",
     async handle(db, req) {
       expectNoBody(req);
       return { status: 200, body: await cancelOrder(db, req.identity, orderId(req)) };
@@ -103,6 +105,7 @@ export const cocinaRoutes: readonly Route[] = [
     method: "POST",
     resource: `${ORDER}/start-preparing`,
     roles: ["kitchen", "admin"],
+    event: "order.preparing",
     async handle(db, req) {
       expectNoBody(req);
       return { status: 200, body: await startPreparing(db, req.identity, orderId(req)) };
@@ -112,6 +115,7 @@ export const cocinaRoutes: readonly Route[] = [
     method: "POST",
     resource: `${ORDER}/mark-ready`,
     roles: ["kitchen", "admin"],
+    event: "order.ready",
     async handle(db, req) {
       expectNoBody(req);
       return { status: 200, body: await markReady(db, req.identity, orderId(req)) };
@@ -125,6 +129,7 @@ export const pagosRoutes: readonly Route[] = [
     method: "POST",
     resource: `${ORDER}/payment`,
     roles: ["cashier", "admin"],
+    event: "order.paid",
     async handle(db, req) {
       const input = parseInput(paymentSchema, req.body);
       return { status: 200, body: await payOrder(db, req.identity, orderId(req), input) };

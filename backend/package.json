@@ -13,6 +13,7 @@
   "description": "",
   "dependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.1176.0",
+    "@aws-sdk/client-eventbridge": "^3.1185.0",
     "aws-jwt-verify": "^5.2.1",
     "ioredis": "^5.11.1",
     "pg": "^8.23.1",

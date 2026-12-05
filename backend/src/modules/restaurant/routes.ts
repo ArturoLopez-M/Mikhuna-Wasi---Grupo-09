@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { tryCache } from "../../core/cache";
-import { notifyRestaurant } from "../../core/realtime";
 import type { Route } from "../../core/types";
 import type { Database } from "../../db/pool";
 import { HttpError } from "../../utils/httpError";
@@ -92,9 +91,10 @@ export const restaurantRoutes: readonly Route[] = [
     // Guarda en la instancia de escritura, solo para este restaurante. Si el
     // UPDATE falla, la configuración anterior queda intacta y el usuario recibe
     // el error. La caché se actualiza con el valor nuevo (no se borra, para no
-    // volver a llenarla con una lectura atrasada de la réplica) y se avisa a
-    // las pantallas del restaurante para que se ajusten en menos de 2 s.
-    async handle(db, req, { cache, notifier }) {
+    // volver a llenarla con una lectura atrasada de la réplica) y se publica
+    // "config.updated" en EventBridge para que las pantallas del restaurante
+    // se ajusten en menos de 2 s.
+    async handle(db, req, { cache, events }) {
       const input = parseInput(configSchema, req.body);
       const { rows } = await db.query<{ service_mode: string }>(
         `UPDATE restaurants SET service_mode = $2 WHERE id = $1 RETURNING service_mode`,
@@ -106,15 +106,20 @@ export const restaurantRoutes: readonly Route[] = [
       if (cache) {
         const key = configKey(req.identity.restaurantId);
         await tryCache(() => cache.set(key, JSON.stringify(config), CONFIG_TTL), false);
-        if (notifier) {
-          try {
-            await notifyRestaurant(cache, notifier, req.identity.restaurantId, {
+      }
+      // El guardado ya se hizo: si EventBridge falla, no se devuelve error.
+      if (events) {
+        try {
+          await events.publish([
+            {
               type: "config.updated",
+              restaurantId: req.identity.restaurantId,
+              userId: req.identity.userId,
               config,
-            });
-          } catch (err) {
-            console.error("No se pudo avisar el cambio de configuración:", err);
-          }
+            },
+          ]);
+        } catch (err) {
+          console.error("No se pudo publicar el cambio de configuración:", err);
         }
       }
       return { status: 200, body: config };

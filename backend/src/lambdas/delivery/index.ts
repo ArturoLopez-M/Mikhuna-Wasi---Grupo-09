@@ -1,6 +1,6 @@
 import { resolveIdentity } from "../../core/identity";
 import { createQueueHandler } from "../../core/queue";
-import { getCache, getDb, getNotifier } from "../../core/runtime";
+import { getCache, getDb, getEvents } from "../../core/runtime";
 import { deliveryRoutes } from "../../modules/delivery/routes";
 
 // Lambda Delivery: procesa los mensajes de su cola SQS (despachar, entregar,
@@ -10,5 +10,5 @@ export const routes = [...deliveryRoutes];
 
 export const handler = createQueueHandler(routes, getDb, resolveIdentity, () => ({
   cache: getCache(),
-  notifier: getNotifier(),
+  events: getEvents(),
 }));

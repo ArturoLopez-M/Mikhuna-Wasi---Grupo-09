@@ -1,6 +1,6 @@
 import { resolveIdentity } from "../../core/identity";
 import { createQueueHandler } from "../../core/queue";
-import { getCache, getDb, getNotifier } from "../../core/runtime";
+import { getCache, getDb, getEvents } from "../../core/runtime";
 import { pedidosRoutes } from "../../modules/orders/routes";
 
 // Lambda Pedidos: procesa los mensajes de su cola SQS. Un error técnico
@@ -9,5 +9,5 @@ export const routes = [...pedidosRoutes];
 
 export const handler = createQueueHandler(routes, getDb, resolveIdentity, () => ({
   cache: getCache(),
-  notifier: getNotifier(),
+  events: getEvents(),
 }));

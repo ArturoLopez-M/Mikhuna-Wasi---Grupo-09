@@ -2,10 +2,10 @@ import type { SQSBatchResponse, SQSEvent, SQSRecord } from "aws-lambda";
 import { z } from "zod";
 import type { Database } from "../db/pool";
 import { HttpError } from "../utils/httpError";
-import { dispatch, errorResult, invalidJson } from "./dispatch";
+import { dispatch, errorResult, findRoute, invalidJson } from "./dispatch";
 import type { AuthIdentity } from "../types/auth";
 import { type Cache, orderCacheKey, tryCache } from "./cache";
-import { type Notifier, notifyWriteResult } from "./realtime";
+import type { DomainEvent, EventPublisher, OrderEventType } from "./events";
 import type { ApiResult, ResolveIdentity, Route } from "./types";
 
 // Mensaje que API Gateway REST deja en la cola del módulo (integración directa
@@ -26,8 +26,15 @@ export type QueueMessage = z.infer<typeof queueMessageSchema>;
 // `done`: el mensaje se procesó (bien o con un error de negocio) y se borra de
 // la cola. `retry`: error técnico; SQS lo reentrega y, al tercer intento
 // fallido, lo mueve a la DLQ (maxReceiveCount = 3).
+// `event` es el evento de negocio de la ruta, si la tiene.
 export type QueueOutcome =
-  | { kind: "done"; requestId?: string; identity?: AuthIdentity; result: ApiResult }
+  | {
+      kind: "done";
+      requestId?: string;
+      identity?: AuthIdentity;
+      event?: OrderEventType;
+      result: ApiResult;
+    }
   | { kind: "retry"; error: unknown };
 
 function lowerKeys(h: Record<string, string> | null | undefined) {
@@ -78,7 +85,8 @@ export async function processMessage(
       identity,
       requestId: message.requestId,
     });
-    return { kind: "done", requestId: message.requestId, identity, result };
+    const event = findRoute(routes, message.method, message.resource)?.event;
+    return { kind: "done", requestId: message.requestId, identity, event, result };
   } catch (err) {
     if (err instanceof HttpError) {
       return {
@@ -113,10 +121,34 @@ function requestIdOf(raw: string): string | undefined {
 }
 
 export interface QueueDeps {
-  // ElastiCache y WebSocket son opcionales: sin ellos el consumidor sigue
+  // ElastiCache y EventBridge son opcionales: sin ellos el consumidor sigue
   // funcionando (RNF07) y la base evita duplicados por la idempotencia.
   cache?: Cache;
-  notifier?: Notifier;
+  events?: EventPublisher;
+}
+
+function isOrder(body: unknown): body is { id: string } {
+  return typeof body === "object" && body !== null && typeof (body as { id?: unknown }).id === "string";
+}
+
+// Eventos de una escritura ya procesada:
+//   - "write.result" siempre, para que quien la hizo reciba su confirmación o
+//     el motivo del rechazo;
+//   - el evento de negocio de la ruta solo si el pedido cambió (2xx).
+export function writeEvents(
+  outcome: Extract<QueueOutcome, { kind: "done" }>,
+): DomainEvent[] {
+  const { identity, requestId, result } = outcome;
+  if (!identity || !requestId) return [];
+  const base = { restaurantId: identity.restaurantId, userId: identity.userId };
+  const events: DomainEvent[] = [
+    { type: "write.result", ...base, requestId, status: result.status, body: result.body },
+  ];
+  const ok = result.status >= 200 && result.status < 300;
+  if (ok && outcome.event && isOrder(result.body)) {
+    events.push({ type: outcome.event, ...base, order: result.body });
+  }
+  return events;
 }
 
 // RNF02: detección de duplicados en ElastiCache por requestId.
@@ -149,7 +181,7 @@ export function createQueueHandler(
 ) {
   return async (event: SQSEvent): Promise<SQSBatchResponse> => {
     const db = getDb();
-    const { cache, notifier } = getDeps();
+    const { cache, events } = getDeps();
     const batchItemFailures: SQSBatchResponse["batchItemFailures"] = [];
 
     // En orden: dos cambios del mismo pedido no deben invertirse.
@@ -192,12 +224,14 @@ export function createQueueHandler(
         await tryCache(() => cache.del(key), undefined);
       }
 
-      // El aviso nunca provoca un reintento: la escritura ya se guardó.
-      if (cache && notifier && outcome.identity && requestId) {
+      // Publicar nunca provoca un reintento: la escritura ya se guardó. Si
+      // EventBridge falla, las pantallas se ponen al día con la consulta
+      // cada 15 s (RNF03).
+      if (events) {
         try {
-          await notifyWriteResult(cache, notifier, outcome.identity, requestId, outcome.result);
+          await events.publish(writeEvents(outcome));
         } catch (err) {
-          console.error("No se pudo enviar el aviso por WebSocket:", err);
+          console.error("No se pudieron publicar los eventos en EventBridge:", err);
         }
       }
     }

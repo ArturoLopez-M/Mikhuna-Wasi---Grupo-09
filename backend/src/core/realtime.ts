@@ -4,8 +4,7 @@ import {
   PostToConnectionCommand,
 } from "@aws-sdk/client-apigatewaymanagementapi";
 import type { AuthIdentity } from "../types/auth";
-import { type Cache, tryCache } from "./cache";
-import type { ApiResult } from "./types";
+import type { Cache } from "./cache";
 
 // Una conexión de API Gateway WebSocket dura como máximo 2 horas.
 const CONNECTION_TTL = 2 * 60 * 60;
@@ -61,66 +60,4 @@ export function createWebSocketNotifier(endpoint: string): Notifier {
       }
     },
   };
-}
-
-async function sendAll(
-  cache: Cache,
-  notifier: Notifier,
-  connectionIds: string[],
-  payload: unknown,
-): Promise<void> {
-  await Promise.all(
-    connectionIds.map(async (id) => {
-      try {
-        if ((await notifier.send(id, payload)) === "gone") {
-          await tryCache(() => removeConnection(cache, id), undefined);
-        }
-      } catch (err) {
-        // Una pantalla que no recibe el aviso se pone al día con el polling
-        // cada 15 s (RNF03); no se reintenta la escritura por esto.
-        console.error(`No se pudo avisar a la conexión ${id}:`, err);
-      }
-    }),
-  );
-}
-
-// Aviso a todas las pantallas abiertas de un restaurante.
-export async function notifyRestaurant(
-  cache: Cache,
-  notifier: Notifier,
-  restaurantId: string,
-  payload: unknown,
-): Promise<void> {
-  const all = await tryCache(() => cache.members(restaurantKey(restaurantId)), []);
-  await sendAll(cache, notifier, all, payload);
-}
-
-function isOrder(body: unknown): body is { id: string } {
-  return typeof body === "object" && body !== null && "id" in body;
-}
-
-// Tras procesar una escritura de la cola:
-//   - quien la hizo recibe el resultado ("write.result"), sea éxito o error;
-//   - si el pedido cambió (2xx), todo su restaurante recibe "order.updated".
-export async function notifyWriteResult(
-  cache: Cache,
-  notifier: Notifier,
-  identity: AuthIdentity,
-  requestId: string,
-  result: ApiResult,
-): Promise<void> {
-  const own = await tryCache(() => cache.members(userKey(identity.userId)), []);
-  await sendAll(cache, notifier, own, {
-    type: "write.result",
-    requestId,
-    status: result.status,
-    body: result.body,
-  });
-
-  if (result.status >= 200 && result.status < 300 && isOrder(result.body)) {
-    await notifyRestaurant(cache, notifier, identity.restaurantId, {
-      type: "order.updated",
-      order: result.body,
-    });
-  }
 }

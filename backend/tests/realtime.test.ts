@@ -10,7 +10,8 @@ import { routes as cocinaRoutes } from "../src/lambdas/cocina/index";
 import { routes as lecturaRoutes } from "../src/lambdas/lectura-config/index";
 import { HttpError } from "../src/utils/httpError";
 import { asRole } from "./helpers/auth";
-import { fakeCache, fakeNotifier } from "./helpers/fakeCache";
+import { fakeCache } from "./helpers/fakeCache";
+import { fakeEvents } from "./helpers/fakeEvents";
 import { ORDER, RESTAURANT, USER, orderView, scriptedDb, type Handler } from "./helpers/scriptedDb";
 
 afterEach(() => vi.restoreAllMocks());
@@ -101,7 +102,7 @@ describe("WebSocket $disconnect", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Consumidor SQS: duplicados (RNF02) y avisos por WebSocket (RNF03)
+// Consumidor SQS: duplicados (RNF02) y eventos en EventBridge (RNF03)
 // ---------------------------------------------------------------------------
 const message = (requestId = "req-1") =>
   JSON.stringify({
@@ -120,13 +121,13 @@ const preparable: Handler[] = [
   ...orderView({ status: "preparing" }),
 ];
 
-function consumer(handlers: Handler[], c = fakeCache(), n = fakeNotifier()) {
+function consumer(handlers: Handler[], c = fakeCache(), e = fakeEvents()) {
   const t = scriptedDb(handlers);
   const handler = createQueueHandler(cocinaRoutes, () => t.db, resolveKitchen, () => ({
     cache: c.cache,
-    notifier: n.notifier,
+    events: e.events,
   }));
-  return { handler, t, c, n };
+  return { handler, t, c, e };
 }
 
 describe("consumidor SQS con ElastiCache", () => {
@@ -200,68 +201,59 @@ describe("consumidor SQS con ElastiCache", () => {
   });
 });
 
-describe("avisos por WebSocket tras una escritura", () => {
-  async function withConnections() {
-    const c = fakeCache();
-    await registerConnection(c.cache, "mia", kitchen);
-    await registerConnection(c.cache, "mesero", { ...asRole("waiter"), userId: "otro-usuario" });
-    return c;
-  }
-
-  it("éxito: el autor recibe write.result y todo el restaurante order.updated", async () => {
+describe("eventos en EventBridge tras una escritura", () => {
+  it("éxito: publica el resultado para el autor y el evento de negocio de la ruta", async () => {
     quiet();
-    const c = await withConnections();
-    const n = fakeNotifier();
-    const { handler } = consumer(preparable, c, n);
+    const e = fakeEvents();
+    const { handler } = consumer(preparable, fakeCache(), e);
 
     await handler(sqs(message()));
 
-    const mine = n.sent.filter((s) => s.connectionId === "mia").map((s) => s.payload.type);
-    const waiter = n.sent.filter((s) => s.connectionId === "mesero").map((s) => s.payload.type);
-    expect(mine).toEqual(["write.result", "order.updated"]);
-    expect(waiter).toEqual(["order.updated"]);
-    expect(n.sent[0]!.payload).toMatchObject({ requestId: "req-1", status: 200, body: { id: ORDER } });
+    expect(e.published.map((p) => p.type)).toEqual(["write.result", "order.preparing"]);
+    expect(e.published[0]).toMatchObject({
+      restaurantId: RESTAURANT,
+      userId: USER,
+      requestId: "req-1",
+      status: 200,
+      body: { id: ORDER },
+    });
+    expect(e.published[1]).toMatchObject({ restaurantId: RESTAURANT, order: { id: ORDER, status: "preparing" } });
   });
 
-  it("error de negocio: solo el autor recibe el resultado, el pedido no cambió", async () => {
+  it("error de negocio: solo se publica el resultado para el autor", async () => {
     quiet();
-    const c = await withConnections();
-    const n = fakeNotifier();
+    const e = fakeEvents();
     const { handler } = consumer(
       [[/FOR UPDATE/, () => [{ id: ORDER, status: "ready", created_by: USER }]]],
-      c,
-      n,
+      fakeCache(),
+      e,
     );
 
     await handler(sqs(message()));
 
-    expect(n.sent).toEqual([
-      expect.objectContaining({
-        connectionId: "mia",
-        payload: expect.objectContaining({ type: "write.result", status: 409 }),
-      }),
-    ]);
+    expect(e.published).toEqual([expect.objectContaining({ type: "write.result", status: 409 })]);
   });
 
-  it("una conexión cerrada (Gone) se borra del registro", async () => {
+  it("error técnico: no se publica nada (el mensaje se reintenta)", async () => {
     quiet();
-    const c = await withConnections();
-    const { handler } = consumer(preparable, c, fakeNotifier(["mesero"]));
+    const e = fakeEvents();
+    const { handler } = consumer([[/FOR UPDATE/, () => new Error("conexión perdida")]], fakeCache(), e);
 
     await handler(sqs(message()));
 
-    expect(c.sets.get(`ws:restaurant:${RESTAURANT}`)!.has("mesero")).toBe(false);
-    expect(c.values.has("ws:conn:mesero")).toBe(false);
+    expect(e.published).toEqual([]);
   });
 
-  it("si el aviso falla, la escritura no se reintenta (ya se guardó)", async () => {
+  it("si EventBridge falla, la escritura no se reintenta (ya se guardó)", async () => {
     quiet();
-    const c = await withConnections();
-    const { handler } = consumer(preparable, c, fakeNotifier([], ["mia", "mesero"]));
+    const e = fakeEvents();
+    e.state.down = true;
+    const { handler, t } = consumer(preparable, fakeCache(), e);
 
     const res = await handler(sqs(message()));
 
     expect(res.batchItemFailures).toEqual([]);
+    expect(t.ran(/UPDATE orders SET status/)).toBe(true);
   });
 });
 

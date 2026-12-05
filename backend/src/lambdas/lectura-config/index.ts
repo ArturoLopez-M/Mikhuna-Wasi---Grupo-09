@@ -1,7 +1,7 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from "aws-lambda";
 import { resolveIdentity } from "../../core/identity";
 import { handleRestEvent, toProxyResult } from "../../core/rest";
-import { getCache, getDb, getNotifier, getReadDb } from "../../core/runtime";
+import { getCache, getDb, getEvents, getReadDb } from "../../core/runtime";
 import { handleWebSocketEvent, type WebSocketEvent } from "../../core/websocket";
 import { ordersReadRoutes } from "../../modules/orders/routes";
 import { productRoutes } from "../../modules/products/routes";
@@ -36,7 +36,7 @@ export async function handler(
     await handleRestEvent(getReadDb(), routes, event, resolveIdentity, {
       cache: getCache(),
       writeDb: getDb(),
-      notifier: getNotifier(),
+      events: getEvents(),
     }),
   );
 }

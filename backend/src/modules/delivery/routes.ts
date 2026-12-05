@@ -22,6 +22,7 @@ export const deliveryRoutes: readonly Route[] = [
     method: "POST",
     resource: `${ORDER}/dispatch`,
     roles: ["delivery", "admin"],
+    event: "delivery.updated",
     async handle(db, req) {
       expectNoBody(req);
       return { status: 200, body: await dispatchOrder(db, req.identity, orderId(req)) };
@@ -31,6 +32,7 @@ export const deliveryRoutes: readonly Route[] = [
     method: "POST",
     resource: `${ORDER}/deliver`,
     roles: ["delivery", "admin"],
+    event: "delivery.updated",
     async handle(db, req) {
       expectNoBody(req);
       return { status: 200, body: await deliverOrder(db, req.identity, orderId(req)) };
@@ -40,6 +42,7 @@ export const deliveryRoutes: readonly Route[] = [
     method: "POST",
     resource: `${ORDER}/delivery-failed`,
     roles: ["delivery", "admin"],
+    event: "delivery.updated",
     async handle(db, req) {
       expectNoBody(req);
       return { status: 200, body: await failDelivery(db, req.identity, orderId(req)) };
@@ -49,6 +52,7 @@ export const deliveryRoutes: readonly Route[] = [
     method: "POST",
     resource: `${ORDER}/assign`,
     roles: ["admin"],
+    event: "delivery.updated",
     async handle(db, req) {
       const { userId } = parseInput(assignSchema, req.body);
       return { status: 200, body: await assignCourier(db, req.identity, orderId(req), userId) };
