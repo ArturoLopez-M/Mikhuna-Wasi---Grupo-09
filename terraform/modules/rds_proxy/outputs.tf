@@ -15,5 +15,5 @@ output "proxy_arn" {
 
 output "proxy_resource_id" {
   description = "Identificador del proxy para los permisos rds-db:connect de las Lambdas"
-  value       = aws_db_proxy.this.id
+  value       = split(":", aws_db_proxy.this.arn)[6]
 }

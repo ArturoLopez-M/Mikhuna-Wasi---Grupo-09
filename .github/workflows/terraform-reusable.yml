@@ -41,6 +41,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Terraform empaqueta las Lambdas desde backend/dist, que no está en Git.
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Empaquetar las Lambdas
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -98,6 +112,20 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # Terraform empaqueta las Lambdas desde backend/dist, que no está en Git.
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Empaquetar las Lambdas
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
 
       - name: Instalar Terraform
         uses: hashicorp/setup-terraform@v3
