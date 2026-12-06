@@ -29,3 +29,28 @@ variable "account_id" {
   description = "ID de la cuenta de AWS donde se despliega el proyecto"
   type        = string
 }
+
+variable "aurora_acu_min" {
+  description = "Capacidad mínima de Aurora Serverless v2, en ACU"
+  type        = number
+}
+
+variable "aurora_acu_max" {
+  description = "Capacidad máxima de Aurora Serverless v2, en ACU"
+  type        = number
+}
+
+variable "aurora_con_lector" {
+  description = "Crea la instancia de lectura de Aurora y el endpoint de lectura del proxy"
+  type        = bool
+}
+
+variable "elasticache_tipo_nodo" {
+  description = "Tipo de nodo de ElastiCache"
+  type        = string
+}
+
+variable "elasticache_con_replica" {
+  description = "Agrega la réplica de ElastiCache en la segunda zona"
+  type        = bool
+}
