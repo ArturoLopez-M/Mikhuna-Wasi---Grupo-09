@@ -53,8 +53,8 @@ locals {
   # debe quedar guardado en la cola.
   plantilla_sqs = join("\n", [
     "#set($id = $util.escapeJavaScript($input.params('id')).replaceAll(\"\\\\'\", \"'\"))",
-    "#set($idem = $input.params('Idempotency-Key'))",
-    "#if($idem == \"\")#set($idem = $input.params('idempotency-key'))#end",
+    "#set($idem = \"\")",
+    "#foreach($k in $input.params().header.keySet())#if($k.toLowerCase() == \"idempotency-key\")#set($idem = $input.params().header.get($k))#end#end",
     "#set($idem = $util.escapeJavaScript($idem).replaceAll(\"\\\\'\", \"'\"))",
     "#set($cuerpo = $util.escapeJavaScript($input.body).replaceAll(\"\\\\'\", \"'\"))",
     "#set($ruta = \"\")",
