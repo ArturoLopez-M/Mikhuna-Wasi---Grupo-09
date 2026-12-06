@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -12,6 +15,8 @@ permissions:
 
 jobs:
   plan:
+    # En un pull request solo corre para los colaboradores autorizados.
+    if: github.event_name != 'pull_request' || github.actor == 'ArturoLopez-M' || github.actor == 'Alcaprez'
     uses: ./.github/workflows/terraform-reusable.yml
     with:
       ambiente: prod

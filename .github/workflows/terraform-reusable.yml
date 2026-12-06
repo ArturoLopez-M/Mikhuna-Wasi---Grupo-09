@@ -23,7 +23,9 @@ concurrency:
 jobs:
   terraform:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.ambiente }}
+    # En un pull request el plan no usa environment: sus reglas de protección no admiten
+    # el ref del pull request. Apply y destroy manuales siguen con su environment.
+    environment: ${{ github.event_name != 'pull_request' && inputs.ambiente || '' }}
     defaults:
       run:
         working-directory: terraform
@@ -34,9 +36,11 @@ jobs:
         env:
           AMBIENTE: ${{ inputs.ambiente }}
           ACCION: ${{ inputs.accion }}
+          EVENTO: ${{ github.event_name }}
         run: |
           case "$AMBIENTE" in dev|qa|prod) ;; *) echo "Ambiente no válido: $AMBIENTE"; exit 1 ;; esac
           case "$ACCION" in plan|apply|destroy) ;; *) echo "Acción no válida: $ACCION"; exit 1 ;; esac
+          if [ "$EVENTO" = "pull_request" ] && [ "$ACCION" != "plan" ]; then echo "En un pull request solo se permite el plan"; exit 1; fi
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,8 +62,8 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ github.event_name == 'pull_request' && (inputs.ambiente == 'dev' && vars.AWS_ROLE_ARN_DEV || inputs.ambiente == 'qa' && vars.AWS_ROLE_ARN_QA || vars.AWS_ROLE_ARN_PROD) || vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-2' }}
           role-duration-seconds: 21600
 
       - name: Verify AWS identity
