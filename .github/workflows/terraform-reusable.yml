@@ -29,7 +29,7 @@ jobs:
         working-directory: terraform
 
     steps:
-       - name: Validar entradas
+      - name: Validar entradas
         working-directory: .
         env:
           AMBIENTE: ${{ inputs.ambiente }}
