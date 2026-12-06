@@ -4,7 +4,9 @@ locals {
   log_group_flow_logs = "/aws/vpc/${local.prefijo}/flow-logs"
 
   funciones_lambda_vpc = ["pedidos", "cocina", "pagos", "delivery", "lectura-config"]
-  log_groups_lambdas   = [for n in local.funciones_lambda_vpc : "/aws/lambda/${local.prefijo}-${n}"]
+  # El Autorizador WebSocket va fuera de la VPC, pero su log group se crea igual.
+  funciones_lambda_fuera_vpc = ["autorizador-ws"]
+  log_groups_lambdas         = [for n in concat(local.funciones_lambda_vpc, local.funciones_lambda_fuera_vpc) : "/aws/lambda/${local.prefijo}-${n}"]
 
   # El bus lo crea la capa de notificaciones con este mismo nombre.
   bus_eventos_nombre = "${local.prefijo}-eventos"
@@ -109,4 +111,62 @@ module "lambdas_negocio" {
   bus_eventos_nombre      = local.bus_eventos_nombre
   conexiones_tabla_nombre = module.conexiones.tabla_nombre
   conexiones_tabla_arn    = module.conexiones.tabla_arn
+}
+
+module "cognito" {
+  source = "./modules/cognito"
+
+  prefijo = local.prefijo
+}
+
+# Fuera de la VPC: necesita salir a internet para bajar las llaves de Cognito.
+module "autorizador_ws" {
+  source = "./modules/lambda_funcion"
+
+  prefijo          = local.prefijo
+  nombre           = "autorizador-ws"
+  codigo_dir       = "${path.root}/../backend/dist/autorizador-ws"
+  memoria_mb       = 128
+  timeout_segundos = 5
+
+  log_group_arn    = module.logs.log_group_arns["/aws/lambda/${local.prefijo}-autorizador-ws"]
+  log_group_nombre = "/aws/lambda/${local.prefijo}-autorizador-ws"
+
+  variables_entorno = {
+    NODE_ENV             = "production"
+    COGNITO_USER_POOL_ID = module.cognito.user_pool_id
+    COGNITO_CLIENT_ID    = module.cognito.client_id
+  }
+}
+
+module "api_rest" {
+  source = "./modules/api_rest"
+
+  prefijo    = local.prefijo
+  etapa      = var.ambiente
+  region     = var.region
+  account_id = var.account_id
+
+  user_pool_arn         = module.cognito.user_pool_arn
+  colas                 = module.colas.colas
+  lectura_invoke_arn    = module.lambdas_negocio.funciones["lectura-config"].invoke_arn
+  lectura_function_name = module.lambdas_negocio.funciones["lectura-config"].nombre
+
+  limite_por_segundo = var.api_limite_por_segundo
+  limite_rafaga      = var.api_limite_rafaga
+}
+
+module "api_websocket" {
+  source = "./modules/api_websocket"
+
+  prefijo = local.prefijo
+  etapa   = var.ambiente
+
+  lectura_invoke_arn        = module.lambdas_negocio.funciones["lectura-config"].invoke_arn
+  lectura_function_name     = module.lambdas_negocio.funciones["lectura-config"].nombre
+  autorizador_invoke_arn    = module.autorizador_ws.invoke_arn
+  autorizador_function_name = module.autorizador_ws.function_name
+
+  limite_por_segundo = var.api_limite_por_segundo
+  limite_rafaga      = var.api_limite_rafaga
 }

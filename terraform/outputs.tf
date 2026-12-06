@@ -62,3 +62,28 @@ output "lambdas_negocio" {
   description = "Nombre, ARN y ARN de invocación de cada Lambda de negocio"
   value       = module.lambdas_negocio.funciones
 }
+
+output "cognito_user_pool_id" {
+  description = "ID del User Pool de Cognito"
+  value       = module.cognito.user_pool_id
+}
+
+output "cognito_client_id" {
+  description = "ID del cliente web de Cognito"
+  value       = module.cognito.client_id
+}
+
+output "api_rest_url" {
+  description = "URL base de la etapa de la API REST"
+  value       = module.api_rest.url
+}
+
+output "websocket_url" {
+  description = "URL wss a la que se conectan las pantallas"
+  value       = module.api_websocket.endpoint_wss
+}
+
+output "websocket_endpoint_https" {
+  description = "URL https de la etapa WebSocket, para la Lambda de Notificaciones"
+  value       = module.api_websocket.endpoint_https
+}
