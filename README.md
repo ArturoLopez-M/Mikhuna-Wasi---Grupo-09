@@ -12,10 +12,18 @@ SaaS multi-restaurante (modelo *Pool*) para centralizar pedidos, cocina, pagos y
 ## Estructura
 
 ```
-backend/     API REST en Node.js + Express + TypeScript (módulo de pedidos)
+backend/     Lambdas en Node.js + TypeScript (una por módulo del diagrama)
   db/        schema.sql y seed.sql de PostgreSQL
-  src/       app, middlewares, módulos (src/modules/<nombre>/)
-  tests/     pruebas con Vitest + Supertest (sin base real)
+  src/
+    lambdas/ lectura-config (REST y WebSocket), pedidos, cocina, pagos y
+             delivery (consumidores SQS), autorizador-ws y notificaciones
+    core/    despacho de rutas, identidad, adaptadores REST y SQS
+    modules/ lógica de negocio por módulo (src/modules/<nombre>/)
+  scripts/   build.mjs: empaqueta cada Lambda en dist/<nombre>/index.js
+  tests/     pruebas con Vitest (sin base real ni AWS)
+frontend/    web en React + Vite + TypeScript (sitio estático para S3)
+  src/       login con Cognito, cliente de la API, WebSocket y pantallas por rol
+  tests/     pruebas con Vitest
 terraform/   infraestructura de dev (S3, Lambda de salud, API Gateway HTTP)
 .github/     workflows de GitHub Actions
 Docs/        documentación funcional y contrato de API
@@ -25,11 +33,14 @@ Docs/        documentación funcional y contrato de API
 
 Requisitos: Node.js 22 o superior, npm y Docker Desktop (para PostgreSQL).
 
+El backend son Lambdas, no un servidor: en local se ejecutan las pruebas, que invocan los handlers con eventos de API Gateway y mensajes de SQS simulados.
+
 ```powershell
 cd backend
 npm ci
-Copy-Item .env.example .env
 ```
+
+Las variables de entorno de las Lambdas están documentadas en [`backend/.env.example`](backend/.env.example).
 
 Base de datos (detalle en [`backend/db/README.md`](backend/db/README.md)):
 
@@ -41,15 +52,32 @@ docker exec mikhuna-db psql -U postgres -d mikhuna -v ON_ERROR_STOP=1 -f /tmp/sc
 docker exec mikhuna-db psql -U postgres -d mikhuna -v ON_ERROR_STOP=1 -f /tmp/seed.sql
 ```
 
-Servidor y pruebas:
+Pruebas y empaquetado:
 
 ```powershell
-npm run dev      # http://localhost:3000/health
 npm test         # pruebas (no necesitan la base)
-npm run build    # compila a dist/
+npm run build    # verifica tipos y genera dist/<lambda>/index.js
 ```
 
-> **Autenticación:** el backend verifica el access token de Cognito si en `.env` se definen `COGNITO_USER_POOL_ID` y `COGNITO_CLIENT_ID`. Sin ellas, todo `/api/v1/*` responde `401` por diseño (falla cerrado) y solo `/health` es accesible. Las pruebas simulan usuarios con `tests/helpers/auth.ts`.
+> **Autenticación:** el token de Cognito lo valida el autorizador de API Gateway; cada Lambda busca al usuario por el `sub` del token en la tabla `users`. Las pruebas simulan usuarios con `tests/helpers/auth.ts` y emulan API Gateway con `tests/helpers/api.ts`.
+
+## Levantar el frontend en local
+
+```powershell
+cd frontend
+npm ci
+Copy-Item .env.example .env
+npm run dev      # http://localhost:5173
+npm test         # pruebas
+npm run build    # genera dist/, que se sube al bucket S3
+```
+
+En `.env` van las URLs de API Gateway (REST y WebSocket) y el App Client de Cognito (ver [`frontend/.env.example`](frontend/.env.example)). Sin esos servicios desplegados, la app muestra el login pero no puede iniciar sesión.
+
+- **Login:** formulario propio contra la API de Cognito (`USER_PASSWORD_AUTH`), sin librerías. El App Client debe ser público (sin secreto) y tener habilitados `ALLOW_USER_PASSWORD_AUTH` y `ALLOW_REFRESH_TOKEN_AUTH`. Si el usuario entra con una contraseña temporal, se le pide una nueva.
+- **Sesión:** el access token se renueva solo antes de vencer y la sesión se cierra tras 10 minutos sin actividad.
+- **Tiempo real (RNF03):** la app escucha el WebSocket; si se corta más de 5 s, muestra la hora de la última actualización y consulta cada 15 s hasta reconectar.
+- **Por rol (RNF09):** cada rol ve solo sus pantallas y acciones; si el navegador no es compatible, se muestra un aviso.
 
 ## Infraestructura (Terraform)
 
@@ -60,23 +88,24 @@ npm run build    # compila a dist/
 
 ## Estado de implementación
 
-Comparación del repositorio con el informe de diseño. Leyenda: ✅ implementado · 🟡 parcial · ❌ ausente.
+Comparación del repositorio con el informe de diseño. Leyenda: Completado, En curso, Pendiente.
 
 | Requisito / componente | Estado | Dónde |
 |---|---|---|
-| Pedidos: crear, listar, ver, preparar, listo, cancelar, pagar | ✅ | `backend/src/modules/orders/` |
-| Aislamiento por restaurante en cada consulta (RNF05) | ✅ | `repository.ts`, `service.ts`, claves foráneas compuestas en `schema.sql` |
-| Autorización por rol (RNF05) | ✅ | `middleware/requireRole.ts` |
-| Autenticación con Cognito (RNF05) | 🟡 | `middleware/authenticate.ts`, `auth/cognito.ts`; el User Pool no está en Terraform |
-| Registro de accesos rechazados (RNF05) | 🟡 | `middleware/errorHandler.ts` (log JSON); falta alarma CloudWatch/SNS |
-| Idempotencia de escrituras (RNF01/RNF02) | 🟡 | `Idempotency-Key` en `POST /orders`; ElastiCache no implementado |
-| Historial auditable de pedidos y pagos (RNF12) | 🟡 | `order_status_history` + triggers de solo agregar; sin endpoint ni retención de 12 meses automatizada |
-| Productos, `/me`, configuración por restaurante (RNF08) | ❌ | descritos en el contrato o el informe, sin código |
-| Delivery y rol repartidor | ❌ | sin código ni esquema |
-| Cola SQS + DLQ por módulo, Lambda por módulo (RNF01/RNF07) | ❌ | el backend es un único Express síncrono |
-| WebSocket y polling de respaldo (RNF02/RNF03) | ❌ | |
-| Aurora Serverless v2 multi-AZ, RDS Proxy, VPC (RNF04/RNF06) | ❌ | Terraform no los define |
-| ElastiCache, WAF, CloudFront, Route 53 | ❌ | |
-| AWS Backup diario/semanal/PITR (RNF11) | ❌ | |
-| Alarmas CloudWatch + SNS (RNF10) | ❌ | solo existe un log group |
-| Frontend web adaptable (RNF09) | ❌ | S3 contiene un `index.html` de prueba |
+| Pedidos: crear, listar, ver, preparar, listo, cancelar, pagar | Completado | `backend/src/modules/orders/` |
+| Aislamiento por restaurante en cada consulta (RNF05) | Completado | `repository.ts`, `service.ts`, claves foráneas compuestas en `schema.sql` |
+| Autorización por rol (RNF05) | Completado | `middleware/requireRole.ts` |
+| Autenticación con Cognito (RNF05) | En curso | `core/identity.ts`; el autorizador y el User Pool no están en Terraform |
+| Registro de accesos rechazados (RNF05) | En curso | `core/dispatch.ts` (log JSON); falta alarma CloudWatch/SNS |
+| Idempotencia y duplicados (RNF01/RNF02) | Completado | `Idempotency-Key` o `requestId` en la base; revisión en ElastiCache en `core/queue.ts` |
+| Historial auditable de pedidos y pagos (RNF12) | En curso | `order_status_history` + triggers de solo agregar; sin endpoint ni retención de 12 meses automatizada |
+| Productos, `/me`, configuración por restaurante (RNF08) | Completado | `modules/products`, `modules/restaurant` |
+| Delivery y rol repartidor | Completado | `modules/delivery`, Lambda `delivery` |
+| Lambda por módulo con SQS + DLQ (RNF01/RNF07) | En curso | `src/lambdas/` (las 5 del diagrama); colas y DLQ no están en Terraform |
+| WebSocket y avisos en tiempo real (RNF02/RNF03) | En curso | backend: Autorizador WebSocket, eventos en EventBridge (`core/events.ts`), tabla Conexiones en DynamoDB (`core/connections.ts`) y Lambda de Notificaciones con avisos por rol (`config/notificationRoles.ts`); frontend: `realtime/connection.ts` con polling de respaldo. El bus, la regla, la DLQ, la tabla y los endpoints no están en Terraform |
+| Aurora Serverless v2 multi-AZ, RDS Proxy, VPC (RNF04/RNF06) | Pendiente | Terraform no los define |
+| ElastiCache (duplicados y caché de lectura) | En curso | `core/cache.ts`; el clúster no está en Terraform |
+| WAF, CloudFront, Route 53 | Pendiente | |
+| AWS Backup diario/semanal/PITR (RNF11) | Pendiente | |
+| Alarmas CloudWatch + SNS (RNF10) | Pendiente | solo existe un log group |
+| Frontend web adaptable por rol (RNF09) | Completado | `frontend/`; falta subirlo a S3 con Terraform |
