@@ -76,3 +76,82 @@ jobs:
       - name: Terraform Destroy
         if: inputs.accion == 'destroy'
         run: terraform destroy -input=false -auto-approve -var-file=environments/${{ inputs.ambiente }}.tfvars
+
+  # Escaneo de seguridad informativo: no usa credenciales de AWS y no bloquea el pipeline.
+  checkov:
+    if: inputs.accion == 'plan'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+
+      - name: Checkov sobre el código estático
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform/
+          config_file: .checkov.yaml
+          output_format: sarif
+          output_file_path: checkov-estatico
+          soft_fail: true
+
+      # El plan se genera sin backend remoto ni credenciales: el estado es local y descartable.
+      - name: Preparar plan sin backend remoto
+        run: |
+          cat > checkov_override.tf <<'HCL'
+          terraform {
+            backend "local" {}
+          }
+          provider "aws" {
+            skip_credentials_validation = true
+            skip_requesting_account_id  = true
+            skip_metadata_api_check     = true
+            access_key                  = "sin-credenciales"
+            secret_key                  = "sin-credenciales"
+          }
+          HCL
+          terraform init -input=false
+
+      # Hoy el plan necesita leer la identidad de la cuenta (módulo logs) y falla sin
+      # credenciales; por eso no detiene el job. Ver el resumen del pull request.
+      - name: Generar el plan en JSON
+        continue-on-error: true
+        run: |
+          terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
+          terraform show -json tfplan > tfplan.json
+
+      - name: Checkov sobre el plan
+        if: hashFiles('terraform/tfplan.json') != ''
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          file: terraform/tfplan.json
+          framework: terraform_plan
+          config_file: .checkov.yaml
+          output_format: sarif
+          output_file_path: checkov-plan
+          soft_fail: true
+
+      - name: Subir el SARIF estático a Security
+        if: always() && hashFiles('terraform/checkov-estatico/results_sarif.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: terraform/checkov-estatico/results_sarif.sarif
+          category: checkov-estatico-${{ inputs.ambiente }}
+
+      - name: Subir el SARIF del plan a Security
+        if: always() && hashFiles('terraform/checkov-plan/results_sarif.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: terraform/checkov-plan/results_sarif.sarif
+          category: checkov-plan-${{ inputs.ambiente }}
