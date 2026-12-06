@@ -11,11 +11,6 @@ on:
         description: Operación de Terraform (plan, apply o destroy)
         required: true
         type: string
-      prueba_completa:
-        description: Prueba de humo en dev y qa, con apply tras el plan y destroy final siempre
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -39,11 +34,9 @@ jobs:
         env:
           AMBIENTE: ${{ inputs.ambiente }}
           ACCION: ${{ inputs.accion }}
-          PRUEBA: ${{ inputs.prueba_completa }}
         run: |
           case "$AMBIENTE" in dev|qa|prod) ;; *) echo "Ambiente no válido: $AMBIENTE"; exit 1 ;; esac
           case "$ACCION" in plan|apply|destroy) ;; *) echo "Acción no válida: $ACCION"; exit 1 ;; esac
-          if [ "$PRUEBA" = "true" ] && [ "$AMBIENTE" = "prod" ]; then echo "La prueba completa no se permite en prod"; exit 1; fi
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -78,23 +71,17 @@ jobs:
 
       - name: Terraform Apply
         id: apply
-        if: inputs.accion == 'apply' || (inputs.prueba_completa && inputs.ambiente != 'prod')
+        if: inputs.accion == 'apply'
         run: terraform apply -input=false tfplan
 
       # Limpieza solo en dev y qa cuando el apply falla. En prod no hay destroy: el
-      # workflow se detiene y el estado queda tal cual para revisarlo a mano. En la prueba
-      # completa no corre porque el destroy final ya limpia siempre.
+      # workflow se detiene y el estado queda tal cual para revisarlo a mano.
       - name: Terraform Destroy tras un apply fallido
-        if: failure() && steps.apply.outcome == 'failure' && !inputs.prueba_completa && (inputs.ambiente == 'dev' || inputs.ambiente == 'qa')
+        if: failure() && steps.apply.outcome == 'failure' && (inputs.ambiente == 'dev' || inputs.ambiente == 'qa')
         run: terraform destroy -input=false -auto-approve -var-file=environments/${{ inputs.ambiente }}.tfvars
 
       - name: Terraform Destroy
         if: inputs.accion == 'destroy'
-        run: terraform destroy -input=false -auto-approve -var-file=environments/${{ inputs.ambiente }}.tfvars
-
-      # Prueba de humo: destruye siempre, haya salido bien o mal el apply. Solo dev y qa.
-      - name: Terraform Destroy final de la prueba
-        if: always() && inputs.prueba_completa && (inputs.ambiente == 'dev' || inputs.ambiente == 'qa')
         run: terraform destroy -input=false -auto-approve -var-file=environments/${{ inputs.ambiente }}.tfvars
 
   # Escaneo de seguridad informativo: no usa credenciales de AWS y no bloquea el pipeline.

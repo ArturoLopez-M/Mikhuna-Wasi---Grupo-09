@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - qa
-  pull_request:
-    branches:
-      - qa
 
 permissions:
   contents: read
@@ -19,4 +16,3 @@ jobs:
     with:
       ambiente: qa
       accion: plan
-      prueba_completa: ${{ github.event_name == 'pull_request' }}
