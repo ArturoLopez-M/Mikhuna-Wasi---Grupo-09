@@ -28,7 +28,9 @@ concurrency:
 jobs:
   terraform:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.ambiente }}
+    # La prueba de pull request no usa environment: sus reglas de protección no admiten
+    # el ref de un pull request. Apply y destroy manuales y prod lo conservan.
+    environment: ${{ !inputs.prueba_completa && inputs.ambiente || '' }}
     defaults:
       run:
         working-directory: terraform
@@ -51,8 +53,8 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ inputs.prueba_completa && (inputs.ambiente == 'dev' && vars.AWS_ROLE_ARN_DEV || vars.AWS_ROLE_ARN_QA) || vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-2' }}
           role-duration-seconds: 21600
 
       - name: Verify AWS identity
