@@ -1,0 +1,17 @@
+name: Terraform plan qa
+
+on:
+  push:
+    branches:
+      - qa
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  plan:
+    uses: ./.github/workflows/terraform-reusable.yml
+    with:
+      ambiente: qa
+      accion: plan
