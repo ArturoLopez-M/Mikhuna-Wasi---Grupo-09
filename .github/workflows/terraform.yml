@@ -39,11 +39,3 @@ jobs:
       - name: Terraform Plan
         run: terraform plan -input=false
         working-directory: terraform
-
-      - name: Terraform Apply
-        run: terraform apply -input=false -auto-approve
-        working-directory: terraform
-        
-      - name: Terraform Destroy
-        run: terraform destroy -input=false -auto-approve
-        working-directory: terraform
