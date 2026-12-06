@@ -123,10 +123,7 @@ jobs:
           HCL
           terraform init -input=false
 
-      # Hoy el plan necesita leer la identidad de la cuenta (módulo logs) y falla sin
-      # credenciales; por eso no detiene el job. Ver el resumen del pull request.
       - name: Generar el plan en JSON
-        continue-on-error: true
         run: |
           terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
           terraform show -json tfplan > tfplan.json
