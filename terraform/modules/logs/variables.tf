@@ -14,3 +14,8 @@ variable "retencion_dias" {
   type        = number
   default     = 365
 }
+
+variable "account_id" {
+  description = "ID de la cuenta de AWS, usado en la política de la clave KMS"
+  type        = string
+}

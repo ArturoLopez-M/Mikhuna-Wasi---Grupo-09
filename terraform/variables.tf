@@ -24,3 +24,8 @@ variable "zonas" {
   type        = list(string)
   default     = ["us-east-2a", "us-east-2b"]
 }
+
+variable "account_id" {
+  description = "ID de la cuenta de AWS donde se despliega el proyecto"
+  type        = string
+}
