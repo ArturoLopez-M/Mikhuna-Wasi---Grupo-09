@@ -57,3 +57,8 @@ output "sns_alertas_arn" {
   description = "ARN del tema SNS de alertas del equipo técnico"
   value       = module.alertas.topic_arn
 }
+
+output "lambdas_negocio" {
+  description = "Nombre, ARN y ARN de invocación de cada Lambda de negocio"
+  value       = module.lambdas_negocio.funciones
+}

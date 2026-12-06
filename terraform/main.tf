@@ -2,6 +2,12 @@ locals {
   prefijo = "mikhuna-${var.ambiente}"
 
   log_group_flow_logs = "/aws/vpc/${local.prefijo}/flow-logs"
+
+  funciones_lambda_vpc = ["pedidos", "cocina", "pagos", "delivery", "lectura-config"]
+  log_groups_lambdas   = [for n in local.funciones_lambda_vpc : "/aws/lambda/${local.prefijo}-${n}"]
+
+  # El bus lo crea la capa de notificaciones con este mismo nombre.
+  bus_eventos_nombre = "${local.prefijo}-eventos"
 }
 
 module "logs" {
@@ -9,7 +15,7 @@ module "logs" {
 
   prefijo    = local.prefijo
   account_id = var.account_id
-  log_groups = [local.log_group_flow_logs]
+  log_groups = toset(concat([local.log_group_flow_logs], local.log_groups_lambdas))
 }
 
 module "red" {
@@ -79,4 +85,28 @@ module "colas" {
 
   prefijo       = local.prefijo
   sns_topic_arn = module.alertas.topic_arn
+}
+
+module "lambdas_negocio" {
+  source = "./modules/lambdas_negocio"
+
+  prefijo    = local.prefijo
+  region     = var.region
+  account_id = var.account_id
+
+  subredes          = module.red.subredes_privadas
+  security_group_id = module.red.security_groups.lambdas
+  colas             = module.colas.colas
+  log_group_arns    = module.logs.log_group_arns
+
+  proxy_endpoint         = module.rds_proxy.endpoint
+  proxy_endpoint_lectura = module.rds_proxy.endpoint_lectura
+  proxy_resource_id      = module.rds_proxy.proxy_resource_id
+  db_usuario             = module.secretos.usuario
+  db_nombre              = module.aurora.nombre_base
+  redis_endpoint         = module.elasticache.endpoint_principal
+
+  bus_eventos_nombre      = local.bus_eventos_nombre
+  conexiones_tabla_nombre = module.conexiones.tabla_nombre
+  conexiones_tabla_arn    = module.conexiones.tabla_arn
 }
