@@ -12,3 +12,33 @@ output "security_groups" {
   description = "IDs de los grupos de seguridad, por función"
   value       = module.red.security_groups
 }
+
+output "aurora_endpoint_escritura" {
+  description = "Endpoint de escritura de Aurora"
+  value       = module.aurora.endpoint_escritura
+}
+
+output "rds_proxy_endpoint" {
+  description = "Endpoint de RDS Proxy"
+  value       = module.rds_proxy.endpoint
+}
+
+output "rds_proxy_endpoint_lectura" {
+  description = "Endpoint de solo lectura de RDS Proxy; vacío en dev y qa"
+  value       = module.rds_proxy.endpoint_lectura
+}
+
+output "elasticache_endpoint" {
+  description = "Endpoint principal de ElastiCache"
+  value       = module.elasticache.endpoint_principal
+}
+
+output "tabla_conexiones" {
+  description = "Nombre de la tabla Conexiones de DynamoDB"
+  value       = module.conexiones.tabla_nombre
+}
+
+output "secreto_aurora_arn" {
+  description = "ARN del secreto con la credencial de Aurora"
+  value       = module.secretos.secret_arn
+}
