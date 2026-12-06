@@ -42,3 +42,18 @@ output "secreto_aurora_arn" {
   description = "ARN del secreto con la credencial de Aurora"
   value       = module.secretos.secret_arn
 }
+
+output "colas" {
+  description = "URL, ARN y nombre de la cola de cada módulo"
+  value       = module.colas.colas
+}
+
+output "dlqs" {
+  description = "URL, ARN y nombre de la DLQ de cada módulo"
+  value       = module.colas.dlqs
+}
+
+output "sns_alertas_arn" {
+  description = "ARN del tema SNS de alertas del equipo técnico"
+  value       = module.alertas.topic_arn
+}
