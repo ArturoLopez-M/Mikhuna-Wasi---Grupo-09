@@ -17,3 +17,8 @@ output "endpoint_lectura" {
   description = "Endpoint de lectura del cluster"
   value       = aws_rds_cluster.this.reader_endpoint
 }
+
+output "nombre_base" {
+  description = "Nombre de la base de datos inicial"
+  value       = aws_rds_cluster.this.database_name
+}
