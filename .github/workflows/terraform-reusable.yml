@@ -1,0 +1,77 @@
+name: Terraform reutilizable
+
+on:
+  workflow_call:
+    inputs:
+      ambiente:
+        description: Ambiente de destino (dev, qa o prod)
+        required: true
+        type: string
+      accion:
+        description: Operación de Terraform (plan, apply o destroy)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: terraform-${{ inputs.ambiente }}
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Validar entradas
+        env:
+          AMBIENTE: ${{ inputs.ambiente }}
+          ACCION: ${{ inputs.accion }}
+        run: |
+          case "$AMBIENTE" in dev|qa|prod) ;; *) echo "Ambiente no válido: $AMBIENTE"; exit 1 ;; esac
+          case "$ACCION" in plan|apply|destroy) ;; *) echo "Acción no válida: $ACCION"; exit 1 ;; esac
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 21600
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+
+      - name: Terraform Init
+        run: terraform init -input=false -backend-config=backends/${{ inputs.ambiente }}.hcl
+
+      - name: Terraform Format
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        if: inputs.accion != 'destroy'
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Terraform Apply
+        if: inputs.accion == 'apply'
+        run: terraform apply -input=false tfplan
+
+      - name: Terraform Destroy
+        if: inputs.accion == 'destroy'
+        run: terraform destroy -input=false -auto-approve

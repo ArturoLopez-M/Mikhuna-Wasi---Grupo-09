@@ -1,0 +1,17 @@
+name: Terraform plan dev
+
+on:
+  push:
+    branches:
+      - development
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  plan:
+    uses: ./.github/workflows/terraform-reusable.yml
+    with:
+      ambiente: dev
+      accion: plan

@@ -1,0 +1,24 @@
+name: Terraform destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Ambiente de destino
+        required: true
+        type: choice
+        options:
+          - dev
+          - qa
+          - prod
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  destroy:
+    uses: ./.github/workflows/terraform-reusable.yml
+    with:
+      ambiente: ${{ inputs.ambiente }}
+      accion: destroy
