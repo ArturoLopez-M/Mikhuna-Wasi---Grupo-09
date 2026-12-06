@@ -17,3 +17,8 @@ variable "zonas" {
     error_message = "La red usa exactamente dos zonas de disponibilidad."
   }
 }
+
+variable "flow_logs_log_group_arn" {
+  description = "ARN del log group de CloudWatch Logs que recibe los flow logs de la VPC"
+  type        = string
+}

@@ -60,3 +60,53 @@ resource "aws_vpc_endpoint" "eventbridge" {
 
   tags = { Name = "${var.prefijo}-eventbridge" }
 }
+
+# Flow logs de la VPC hacia CloudWatch Logs. El log group, su clave KMS y la
+# retención vienen del módulo logs; el rol solo puede escribir en ese grupo.
+data "aws_iam_policy_document" "flow_logs_confianza" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["vpc-flow-logs.amazonaws.com"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "flow_logs_escritura" {
+  statement {
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+      "logs:DescribeLogStreams"
+    ]
+    resources = [
+      var.flow_logs_log_group_arn,
+      "${var.flow_logs_log_group_arn}:*"
+    ]
+  }
+}
+
+resource "aws_iam_role" "flow_logs" {
+  name               = "${var.prefijo}-vpc-flow-logs"
+  assume_role_policy = data.aws_iam_policy_document.flow_logs_confianza.json
+}
+
+resource "aws_iam_role_policy" "flow_logs" {
+  name   = "escritura-flow-logs"
+  role   = aws_iam_role.flow_logs.id
+  policy = data.aws_iam_policy_document.flow_logs_escritura.json
+}
+
+resource "aws_flow_log" "this" {
+  vpc_id               = aws_vpc.this.id
+  traffic_type         = "ALL"
+  log_destination_type = "cloud-watch-logs"
+  log_destination      = var.flow_logs_log_group_arn
+  iam_role_arn         = aws_iam_role.flow_logs.arn
+
+  tags = { Name = "${var.prefijo}-flow-logs" }
+}
