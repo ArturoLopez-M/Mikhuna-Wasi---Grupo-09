@@ -77,8 +77,16 @@ jobs:
         run: terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
 
       - name: Terraform Apply
+        id: apply
         if: inputs.accion == 'apply' || (inputs.prueba_completa && inputs.ambiente != 'prod')
         run: terraform apply -input=false tfplan
+
+      # Limpieza solo en dev y qa cuando el apply falla. En prod no hay destroy: el
+      # workflow se detiene y el estado queda tal cual para revisarlo a mano. En la prueba
+      # completa no corre porque el destroy final ya limpia siempre.
+      - name: Terraform Destroy tras un apply fallido
+        if: failure() && steps.apply.outcome == 'failure' && !inputs.prueba_completa && (inputs.ambiente == 'dev' || inputs.ambiente == 'qa')
+        run: terraform destroy -input=false -auto-approve -var-file=environments/${{ inputs.ambiente }}.tfvars
 
       - name: Terraform Destroy
         if: inputs.accion == 'destroy'
