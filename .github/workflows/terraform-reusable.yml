@@ -67,7 +67,7 @@ jobs:
 
       - name: Terraform Plan
         if: inputs.accion != 'destroy'
-        run: terraform plan -input=false -out=tfplan
+        run: terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
 
       - name: Terraform Apply
         if: inputs.accion == 'apply'
@@ -75,4 +75,4 @@ jobs:
 
       - name: Terraform Destroy
         if: inputs.accion == 'destroy'
-        run: terraform destroy -input=false -auto-approve
+        run: terraform destroy -input=false -auto-approve -var-file=environments/${{ inputs.ambiente }}.tfvars
