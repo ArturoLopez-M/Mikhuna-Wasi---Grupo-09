@@ -67,3 +67,16 @@ module "conexiones" {
 
   prefijo = local.prefijo
 }
+
+module "alertas" {
+  source = "./modules/alertas"
+
+  prefijo = local.prefijo
+}
+
+module "colas" {
+  source = "./modules/colas"
+
+  prefijo       = local.prefijo
+  sns_topic_arn = module.alertas.topic_arn
+}
