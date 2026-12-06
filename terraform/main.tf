@@ -8,6 +8,7 @@ module "logs" {
   source = "./modules/logs"
 
   prefijo    = local.prefijo
+  account_id = var.account_id
   log_groups = [local.log_group_flow_logs]
 }
 
