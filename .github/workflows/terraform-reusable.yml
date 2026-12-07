@@ -136,14 +136,16 @@ jobs:
         with:
           terraform_version: 1.10.0
 
+      # Checkov se corre con su CLI y no con bridgecrewio/checkov-action: el script de esa
+      # acción escribe CHECKOV_RESULTS y results en GITHUB_ENV y GITHUB_OUTPUT con un
+      # delimitador vacío y el job falla al final. Las banderas y el SARIF son los mismos.
+      - name: Instalar Checkov
+        working-directory: .
+        run: pip install checkov==3.4.14
+
       - name: Checkov sobre el código estático
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          directory: terraform/
-          config_file: .checkov.yaml
-          output_format: sarif
-          output_file_path: checkov-estatico
-          soft_fail: true
+        working-directory: .
+        run: checkov -d terraform/ --config-file .checkov.yaml --soft-fail --output sarif --output-file-path checkov-estatico
 
       # El plan se genera sin backend remoto ni credenciales: el estado es local y descartable.
       - name: Preparar plan sin backend remoto
@@ -169,25 +171,19 @@ jobs:
 
       - name: Checkov sobre el plan
         if: hashFiles('terraform/tfplan.json') != ''
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          file: terraform/tfplan.json
-          framework: terraform_plan
-          config_file: .checkov.yaml
-          output_format: sarif
-          output_file_path: checkov-plan
-          soft_fail: true
+        working-directory: .
+        run: checkov -f terraform/tfplan.json --framework terraform_plan --config-file .checkov.yaml --soft-fail --output sarif --output-file-path checkov-plan
 
       - name: Subir el SARIF estático a Security
-        if: always() && hashFiles('terraform/checkov-estatico/results_sarif.sarif') != ''
+        if: always() && hashFiles('checkov-estatico/results_sarif.sarif') != ''
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: terraform/checkov-estatico/results_sarif.sarif
+          sarif_file: checkov-estatico/results_sarif.sarif
           category: checkov-estatico-${{ inputs.ambiente }}
 
       - name: Subir el SARIF del plan a Security
-        if: always() && hashFiles('terraform/checkov-plan/results_sarif.sarif') != ''
+        if: always() && hashFiles('checkov-plan/results_sarif.sarif') != ''
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: terraform/checkov-plan/results_sarif.sarif
+          sarif_file: checkov-plan/results_sarif.sarif
           category: checkov-plan-${{ inputs.ambiente }}
