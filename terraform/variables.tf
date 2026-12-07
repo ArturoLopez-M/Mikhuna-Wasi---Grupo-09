@@ -54,3 +54,13 @@ variable "elasticache_con_replica" {
   description = "Agrega la réplica de ElastiCache en la segunda zona"
   type        = bool
 }
+
+variable "api_limite_por_segundo" {
+  description = "Límite de peticiones por segundo de las APIs REST y WebSocket"
+  type        = number
+}
+
+variable "api_limite_rafaga" {
+  description = "Ráfaga máxima de peticiones de las APIs REST y WebSocket"
+  type        = number
+}

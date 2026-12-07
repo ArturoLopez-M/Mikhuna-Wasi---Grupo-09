@@ -7,3 +7,6 @@ aurora_acu_max          = 16
 aurora_con_lector       = true
 elasticache_tipo_nodo   = "cache.t4g.small"
 elasticache_con_replica = true
+
+api_limite_por_segundo = 500
+api_limite_rafaga      = 1000
