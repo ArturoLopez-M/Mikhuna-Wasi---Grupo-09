@@ -12,3 +12,6 @@ api_limite_por_segundo = 50
 api_limite_rafaga      = 100
 
 cloudfront_clase_de_precio = "PriceClass_100"
+
+respaldo_completo              = false
+respaldo_retencion_diaria_dias = 7

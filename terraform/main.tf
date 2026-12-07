@@ -80,6 +80,7 @@ module "alertas" {
   source = "./modules/alertas"
 
   prefijo = local.prefijo
+  correo  = var.correo_alertas
 }
 
 module "colas" {
@@ -225,4 +226,38 @@ module "cloudfront" {
   clase_de_precio         = var.cloudfront_clase_de_precio
   dominio                 = var.dominio
   certificado_arn         = one(module.certificado[*].certificado_arn)
+}
+
+module "respaldos" {
+  source = "./modules/respaldos"
+
+  prefijo            = local.prefijo
+  aurora_cluster_arn = module.aurora.cluster_arn
+  sns_topic_arn      = module.alertas.topic_arn
+
+  respaldo_completo     = var.respaldo_completo
+  retencion_diaria_dias = var.respaldo_retencion_diaria_dias
+  # En prod nunca se borra la bóveda con respaldos a la fuerza.
+  force_destroy = var.ambiente != "prod"
+}
+
+module "alarmas" {
+  source = "./modules/alarmas"
+
+  prefijo       = local.prefijo
+  sns_topic_arn = module.alertas.topic_arn
+
+  api_nombre                   = "${local.prefijo}-rest"
+  etapa                        = var.ambiente
+  aurora_cluster_id            = module.aurora.cluster_id
+  notificaciones_function_name = module.eventos.notificaciones_function_name
+}
+
+module "alarmas_cloudfront" {
+  source    = "./modules/alarmas_cloudfront"
+  providers = { aws = aws.us_east_1 }
+
+  prefijo         = local.prefijo
+  distribucion_id = module.cloudfront.distribucion_id
+  correo          = var.correo_alertas
 }

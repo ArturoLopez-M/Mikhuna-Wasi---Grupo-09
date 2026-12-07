@@ -122,3 +122,8 @@ output "certificado_validacion_dns" {
   description = "Registros DNS para validar el certificado; vacío sin dominio propio"
   value       = one(module.certificado[*].validacion_dns)
 }
+
+output "respaldos_vault" {
+  description = "Bóveda de AWS Backup con los respaldos de Aurora"
+  value       = module.respaldos.vault_name
+}

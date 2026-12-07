@@ -75,3 +75,19 @@ variable "dominio" {
   type        = string
   default     = ""
 }
+
+variable "correo_alertas" {
+  description = "Correo del equipo técnico que recibe las alertas de SNS"
+  type        = string
+  default     = "jlopezm8@upao.edu.pe"
+}
+
+variable "respaldo_completo" {
+  description = "Si es true agrega al respaldo diario la copia semanal y la continua"
+  type        = bool
+}
+
+variable "respaldo_retencion_diaria_dias" {
+  description = "Días que se conserva la copia diaria de Aurora"
+  type        = number
+}
