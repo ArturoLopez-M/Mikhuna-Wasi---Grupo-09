@@ -64,3 +64,14 @@ variable "api_limite_rafaga" {
   description = "Ráfaga máxima de peticiones de las APIs REST y WebSocket"
   type        = number
 }
+
+variable "cloudfront_clase_de_precio" {
+  description = "Clase de precio de CloudFront"
+  type        = string
+}
+
+variable "dominio" {
+  description = "Dominio propio del sistema; vacío para usar el dominio por defecto de CloudFront"
+  type        = string
+  default     = ""
+}

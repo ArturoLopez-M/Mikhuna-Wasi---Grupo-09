@@ -10,3 +10,5 @@ elasticache_con_replica = false
 
 api_limite_por_segundo = 100
 api_limite_rafaga      = 200
+
+cloudfront_clase_de_precio = "PriceClass_100"

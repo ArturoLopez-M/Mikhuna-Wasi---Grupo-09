@@ -97,3 +97,28 @@ output "dlq_eventos_url" {
   description = "URL de la DLQ de eventos"
   value       = module.eventos.dlq_url
 }
+
+output "cloudfront_dominio" {
+  description = "Dominio de CloudFront, entrada única de la web, la API y el WebSocket"
+  value       = module.cloudfront.dominio
+}
+
+output "cloudfront_distribucion_id" {
+  description = "ID de la distribución, para invalidar la caché al publicar la web"
+  value       = module.cloudfront.distribucion_id
+}
+
+output "web_bucket" {
+  description = "Bucket donde se publica frontend/dist"
+  value       = module.web_bucket.id
+}
+
+output "frontend_ws_url" {
+  description = "Valor de VITE_WS_URL para compilar el frontend"
+  value       = "wss://${module.cloudfront.dominio}/${var.ambiente}"
+}
+
+output "certificado_validacion_dns" {
+  description = "Registros DNS para validar el certificado; vacío sin dominio propio"
+  value       = one(module.certificado[*].validacion_dns)
+}

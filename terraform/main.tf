@@ -187,3 +187,42 @@ module "eventos" {
   log_group_nombre = "/aws/lambda/${local.prefijo}-notificaciones"
   sns_topic_arn    = module.alertas.topic_arn
 }
+
+module "web_bucket" {
+  source = "./modules/bucket"
+
+  nombre = "${local.prefijo}-frontend-${var.account_id}"
+}
+
+module "waf" {
+  source    = "./modules/waf"
+  providers = { aws = aws.us_east_1 }
+
+  prefijo = local.prefijo
+}
+
+# Solo con dominio propio; sin él se usa el certificado por defecto de CloudFront.
+module "certificado" {
+  source    = "./modules/certificado"
+  providers = { aws = aws.us_east_1 }
+  count     = var.dominio == "" ? 0 : 1
+
+  dominio = var.dominio
+}
+
+module "cloudfront" {
+  source = "./modules/cloudfront"
+
+  prefijo = local.prefijo
+  etapa   = var.ambiente
+
+  bucket_id               = module.web_bucket.id
+  bucket_arn              = module.web_bucket.arn
+  bucket_dominio_regional = module.web_bucket.regional_domain_name
+  api_rest_dominio        = module.api_rest.dominio
+  api_websocket_dominio   = module.api_websocket.dominio
+  web_acl_arn             = module.waf.web_acl_arn
+  clase_de_precio         = var.cloudfront_clase_de_precio
+  dominio                 = var.dominio
+  certificado_arn         = one(module.certificado[*].certificado_arn)
+}
