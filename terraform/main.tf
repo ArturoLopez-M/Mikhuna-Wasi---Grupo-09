@@ -252,3 +252,12 @@ module "alarmas" {
   aurora_cluster_id            = module.aurora.cluster_id
   notificaciones_function_name = module.eventos.notificaciones_function_name
 }
+
+module "alarmas_cloudfront" {
+  source    = "./modules/alarmas_cloudfront"
+  providers = { aws = aws.us_east_1 }
+
+  prefijo         = local.prefijo
+  distribucion_id = module.cloudfront.distribucion_id
+  correo          = var.correo_alertas
+}
