@@ -87,3 +87,13 @@ output "websocket_endpoint_https" {
   description = "URL https de la etapa WebSocket, para la Lambda de Notificaciones"
   value       = module.api_websocket.endpoint_https
 }
+
+output "bus_eventos_nombre" {
+  description = "Nombre del bus de EventBridge"
+  value       = module.eventos.bus_nombre
+}
+
+output "dlq_eventos_url" {
+  description = "URL de la DLQ de eventos"
+  value       = module.eventos.dlq_url
+}

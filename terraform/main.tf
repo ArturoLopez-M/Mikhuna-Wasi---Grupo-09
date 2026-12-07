@@ -5,7 +5,7 @@ locals {
 
   funciones_lambda_vpc = ["pedidos", "cocina", "pagos", "delivery", "lectura-config"]
   # El Autorizador WebSocket va fuera de la VPC, pero su log group se crea igual.
-  funciones_lambda_fuera_vpc = ["autorizador-ws"]
+  funciones_lambda_fuera_vpc = ["autorizador-ws", "notificaciones"]
   log_groups_lambdas         = [for n in concat(local.funciones_lambda_vpc, local.funciones_lambda_fuera_vpc) : "/aws/lambda/${local.prefijo}-${n}"]
 
   # El bus lo crea la capa de notificaciones con este mismo nombre.
@@ -169,4 +169,21 @@ module "api_websocket" {
 
   limite_por_segundo = var.api_limite_por_segundo
   limite_rafaga      = var.api_limite_rafaga
+}
+
+module "eventos" {
+  source = "./modules/eventos"
+
+  prefijo    = local.prefijo
+  bus_nombre = local.bus_eventos_nombre
+  etapa      = var.ambiente
+
+  conexiones_tabla_nombre  = module.conexiones.tabla_nombre
+  conexiones_tabla_arn     = module.conexiones.tabla_arn
+  websocket_endpoint_https = module.api_websocket.endpoint_https
+  websocket_execution_arn  = module.api_websocket.execution_arn
+
+  log_group_arn    = module.logs.log_group_arns["/aws/lambda/${local.prefijo}-notificaciones"]
+  log_group_nombre = "/aws/lambda/${local.prefijo}-notificaciones"
+  sns_topic_arn    = module.alertas.topic_arn
 }
