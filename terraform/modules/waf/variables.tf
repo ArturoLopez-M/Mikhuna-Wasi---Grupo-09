@@ -8,3 +8,8 @@ variable "limite_por_ip" {
   type        = number
   default     = 2000
 }
+
+variable "log_group_arn" {
+  description = "ARN del log group donde el WAF registra las peticiones; su nombre empieza con aws-waf-logs-"
+  type        = string
+}

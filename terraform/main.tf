@@ -195,11 +195,22 @@ module "web_bucket" {
   nombre = "${local.prefijo}-frontend-${var.account_id}"
 }
 
+# El log group del WAF va en us-east-1 y su nombre debe empezar con aws-waf-logs-.
+module "logs_waf" {
+  source    = "./modules/logs"
+  providers = { aws = aws.us_east_1 }
+
+  prefijo    = "${local.prefijo}-waf"
+  account_id = var.account_id
+  log_groups = toset(["aws-waf-logs-${local.prefijo}"])
+}
+
 module "waf" {
   source    = "./modules/waf"
   providers = { aws = aws.us_east_1 }
 
-  prefijo = local.prefijo
+  prefijo       = local.prefijo
+  log_group_arn = module.logs_waf.log_group_arns["aws-waf-logs-${local.prefijo}"]
 }
 
 # Solo con dominio propio; sin él se usa el certificado por defecto de CloudFront.
