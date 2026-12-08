@@ -5,6 +5,7 @@ locals {
   cache_optimizada          = "658327ea-f89d-4fab-a63d-7e88639e58f6" # Managed-CachingOptimized
   cache_desactivada         = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # Managed-CachingDisabled
   origen_todo_menos_el_host = "b689b0a8-53d0-40ab-baf2-68738e2966ac" # Managed-AllViewerExceptHostHeader
+  cabeceras_seguridad       = "67f7725c-6f97-4210-82d7-5512b31e9d03" # Managed-SecurityHeadersPolicy
 
   origen_s3  = "s3-web"
   origen_api = "api-rest"
@@ -22,6 +23,12 @@ resource "aws_cloudfront_origin_access_control" "s3" {
 }
 
 resource "aws_cloudfront_distribution" "this" {
+  #checkov:skip=CKV_AWS_174:Sin dominio propio se usa el certificado por defecto de CloudFront, que fija TLSv1; con dominio propio el código ya exige TLSv1.2_2021
+  #checkov:skip=CKV_AWS_310:El failover de origen requiere un segundo bucket replicado en otra región; el informe no lo contempla
+  #checkov:skip=CKV_AWS_374:Sin restricción geográfica a propósito: bloquear por país afectaría a usuarios con VPN o de viaje; el WAF limita la tasa por IP
+  #checkov:skip=CKV2_AWS_47:Falso positivo: el WAF asociado sí incluye AWSManagedRulesKnownBadInputsRuleSet, pero en un bloque dynamic que Checkov no resuelve
+  #checkov:skip=CKV2_AWS_32:Falso positivo: la distribución usa la política administrada de cabeceras por su ID, y Checkov solo reconoce referencias a un recurso o data source
+
   comment             = "Mikhuna Wasi ${var.prefijo}"
   enabled             = true
   is_ipv6_enabled     = true
@@ -71,6 +78,8 @@ resource "aws_cloudfront_distribution" "this" {
     cached_methods           = ["GET", "HEAD"]
     cache_policy_id          = local.cache_desactivada
     origin_request_policy_id = local.origen_todo_menos_el_host
+
+    response_headers_policy_id = local.cabeceras_seguridad
   }
 
   # El WebSocket se abre en /<etapa>, la misma ruta que espera la API, y el token
@@ -92,6 +101,8 @@ resource "aws_cloudfront_distribution" "this" {
     cached_methods         = ["GET", "HEAD"]
     compress               = true
     cache_policy_id        = local.cache_optimizada
+
+    response_headers_policy_id = local.cabeceras_seguridad
   }
 
   restrictions {
