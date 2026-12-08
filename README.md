@@ -52,6 +52,16 @@ docker exec mikhuna-db psql -U postgres -d mikhuna -v ON_ERROR_STOP=1 -f /tmp/sc
 docker exec mikhuna-db psql -U postgres -d mikhuna -v ON_ERROR_STOP=1 -f /tmp/seed.sql
 ```
 
+Base de datos en AWS (Aurora está en subredes privadas sin NAT, así que se usa la RDS Data API desde tu máquina, con tu perfil de AWS y después del apply del ambiente):
+
+```powershell
+cd backend
+node scripts/cargar-datos.mjs todo --ambiente dev --dry-run --salida carga.sql   # solo genera el SQL
+node scripts/cargar-datos.mjs todo --ambiente dev                                # esquema, rds_iam, datos y usuarios de Cognito
+```
+
+Crea el esquema, concede `rds_iam` al usuario administrador y carga 20 restaurantes con 300 usuarios, 400 productos y 40 pedidos. Es repetible: no duplica datos. En Cognito crea un usuario por rol en los 2 primeros restaurantes y guarda sus contraseñas solo en `backend/scripts/.credenciales-prueba.<ambiente>.json`, que Git ignora. En prod exige `--permitir-prod`.
+
 Pruebas y empaquetado:
 
 ```powershell
