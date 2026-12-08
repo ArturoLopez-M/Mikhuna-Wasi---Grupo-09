@@ -77,7 +77,8 @@ resource "aws_wafv2_web_acl" "this" {
   tags = { Name = "${var.prefijo}-waf" }
 }
 
-# Registro de las peticiones en CloudWatch Logs, sin guardar la cabecera Authorization.
+# Registro de las peticiones en CloudWatch Logs, sin guardar la cabecera Authorization
+# ni el query string, donde viaja el token del WebSocket.
 resource "aws_wafv2_web_acl_logging_configuration" "this" {
   resource_arn            = aws_wafv2_web_acl.this.arn
   log_destination_configs = [var.log_group_arn]
@@ -86,5 +87,9 @@ resource "aws_wafv2_web_acl_logging_configuration" "this" {
     single_header {
       name = "authorization"
     }
+  }
+
+  redacted_fields {
+    query_string {}
   }
 }
