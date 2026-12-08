@@ -27,6 +27,7 @@ resource "aws_cloudfront_distribution" "this" {
   #checkov:skip=CKV_AWS_310:El failover de origen requiere un segundo bucket replicado en otra región; el informe no lo contempla
   #checkov:skip=CKV_AWS_374:Sin restricción geográfica a propósito: bloquear por país afectaría a usuarios con VPN o de viaje; el WAF limita la tasa por IP
   #checkov:skip=CKV2_AWS_47:Falso positivo: el WAF asociado sí incluye AWSManagedRulesKnownBadInputsRuleSet, pero en un bloque dynamic que Checkov no resuelve
+  #checkov:skip=CKV2_AWS_32:Falso positivo: la distribución usa la política administrada de cabeceras por su ID, y Checkov solo reconoce referencias a un recurso o data source
 
   comment             = "Mikhuna Wasi ${var.prefijo}"
   enabled             = true
