@@ -4,13 +4,19 @@ on:
   push:
     branches:
       - qa
+  pull_request:
+    branches:
+      - qa
 
 permissions:
   contents: read
   id-token: write
+  security-events: write
 
 jobs:
   plan:
+    # En un pull request solo corre para los colaboradores autorizados.
+    if: github.event_name != 'pull_request' || github.actor == 'ArturoLopez-M' || github.actor == 'Alcaprez'
     uses: ./.github/workflows/terraform-reusable.yml
     with:
       ambiente: qa

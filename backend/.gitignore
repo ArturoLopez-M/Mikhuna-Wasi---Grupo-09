@@ -17,3 +17,6 @@ npm-debug.log*
 # Archivos del sistema operativo
 Thumbs.db
 .DS_Store
+
+# Contraseñas de los usuarios de prueba de Cognito (solo locales)
+scripts/.credenciales-prueba.*

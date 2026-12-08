@@ -23,7 +23,9 @@ concurrency:
 jobs:
   terraform:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.ambiente }}
+    # En un pull request el plan no usa environment: sus reglas de protección no admiten
+    # el ref del pull request. Apply y destroy manuales siguen con su environment.
+    environment: ${{ github.event_name != 'pull_request' && inputs.ambiente || '' }}
     defaults:
       run:
         working-directory: terraform
@@ -34,18 +36,34 @@ jobs:
         env:
           AMBIENTE: ${{ inputs.ambiente }}
           ACCION: ${{ inputs.accion }}
+          EVENTO: ${{ github.event_name }}
         run: |
           case "$AMBIENTE" in dev|qa|prod) ;; *) echo "Ambiente no válido: $AMBIENTE"; exit 1 ;; esac
           case "$ACCION" in plan|apply|destroy) ;; *) echo "Acción no válida: $ACCION"; exit 1 ;; esac
+          if [ "$EVENTO" = "pull_request" ] && [ "$ACCION" != "plan" ]; then echo "En un pull request solo se permite el plan"; exit 1; fi
 
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Terraform empaqueta las Lambdas desde backend/dist, que no está en Git.
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Empaquetar las Lambdas
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ github.event_name == 'pull_request' && (inputs.ambiente == 'dev' && vars.AWS_ROLE_ARN_DEV || inputs.ambiente == 'qa' && vars.AWS_ROLE_ARN_QA || vars.AWS_ROLE_ARN_PROD) || vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-2' }}
           role-duration-seconds: 21600
 
       - name: Verify AWS identity
@@ -67,12 +85,114 @@ jobs:
 
       - name: Terraform Plan
         if: inputs.accion != 'destroy'
-        run: terraform plan -input=false -out=tfplan
+        run: terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
 
       - name: Terraform Apply
+        id: apply
         if: inputs.accion == 'apply'
         run: terraform apply -input=false tfplan
 
+      # Limpieza solo en dev y qa cuando el apply falla. En prod no hay destroy: el
+      # workflow se detiene y el estado queda tal cual para revisarlo a mano.
+      - name: Terraform Destroy tras un apply fallido
+        if: failure() && steps.apply.outcome == 'failure' && (inputs.ambiente == 'dev' || inputs.ambiente == 'qa')
+        run: terraform destroy -input=false -auto-approve -var-file=environments/${{ inputs.ambiente }}.tfvars
+
       - name: Terraform Destroy
         if: inputs.accion == 'destroy'
-        run: terraform destroy -input=false -auto-approve
+        run: terraform destroy -input=false -auto-approve -var-file=environments/${{ inputs.ambiente }}.tfvars
+
+  # Escaneo de seguridad informativo: no usa credenciales de AWS y no bloquea el pipeline.
+  checkov:
+    if: inputs.accion == 'plan'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Terraform empaqueta las Lambdas desde backend/dist, que no está en Git.
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Empaquetar las Lambdas
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+
+      # Checkov se corre con su CLI y no con bridgecrewio/checkov-action: el script de esa
+      # acción escribe CHECKOV_RESULTS y results en GITHUB_ENV y GITHUB_OUTPUT con un
+      # delimitador vacío y el job falla al final. Las banderas y el SARIF son los mismos.
+      - name: Instalar Checkov
+        working-directory: .
+        run: pip install checkov==3.4.14
+
+      - name: Checkov sobre el código estático
+        working-directory: .
+        run: checkov -d terraform/ --config-file .checkov.yaml --soft-fail --output sarif --output-file-path checkov-estatico
+
+      # El plan se genera sin backend remoto ni credenciales: el estado es local y descartable.
+      - name: Preparar plan sin backend remoto
+        run: |
+          cat > checkov_override.tf <<'HCL'
+          terraform {
+            backend "local" {}
+          }
+          provider "aws" {
+            skip_credentials_validation = true
+            skip_requesting_account_id  = true
+            skip_metadata_api_check     = true
+            access_key                  = "sin-credenciales"
+            secret_key                  = "sin-credenciales"
+          }
+          provider "aws" {
+            alias                       = "us_east_1"
+            region                      = "us-east-1"
+            skip_credentials_validation = true
+            skip_requesting_account_id  = true
+            skip_metadata_api_check     = true
+            access_key                  = "sin-credenciales"
+            secret_key                  = "sin-credenciales"
+          }
+          HCL
+          terraform init -input=false
+
+      - name: Generar el plan en JSON
+        run: |
+          terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
+          terraform show -json tfplan > tfplan.json
+
+      - name: Checkov sobre el plan
+        if: hashFiles('terraform/tfplan.json') != ''
+        working-directory: .
+        run: checkov -f terraform/tfplan.json --framework terraform_plan --config-file .checkov.yaml --soft-fail --output sarif --output-file-path checkov-plan
+
+      - name: Subir el SARIF estático a Security
+        if: always() && hashFiles('checkov-estatico/results_sarif.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: checkov-estatico/results_sarif.sarif
+          category: checkov-estatico-${{ inputs.ambiente }}
+
+      - name: Subir el SARIF del plan a Security
+        if: always() && hashFiles('checkov-plan/results_sarif.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: checkov-plan/results_sarif.sarif
+          category: checkov-plan-${{ inputs.ambiente }}

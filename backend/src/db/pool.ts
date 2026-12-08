@@ -1,4 +1,5 @@
 import { Pool, type QueryResultRow } from "pg";
+import { buildPoolConfig } from "./iamAuth";
 
 export interface Queryable {
   query<T extends QueryResultRow = QueryResultRow>(
@@ -14,7 +15,7 @@ export interface Database extends Queryable {
 
 export function createDatabase(connectionString: string): Database {
   // Una Lambda atiende una invocación a la vez: con 2 conexiones basta.
-  const pool = new Pool({ connectionString, connectionTimeoutMillis: 3000, max: 2 });
+  const pool = new Pool({ ...buildPoolConfig(connectionString), connectionTimeoutMillis: 3000, max: 2 });
 
   pool.on("error", (err) => {
     console.error("Error en una conexión inactiva del pool:", err.message);

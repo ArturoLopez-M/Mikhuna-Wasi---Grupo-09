@@ -1,0 +1,7 @@
+# Configuración de Checkov para el pipeline de Terraform.
+skip-check:
+  # Replicación entre regiones del módulo bucket: no aplica, el proyecto no tiene requisito de DR.
+  - CKV2_AWS_61
+  - CKV_AWS_144
+  # Inputs en workflow_dispatch de apply y destroy: es intencional, son los parámetros de ambiente.
+  - CKV_GHA_7
