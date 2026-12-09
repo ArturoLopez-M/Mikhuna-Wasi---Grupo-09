@@ -204,10 +204,12 @@ label.inline, .inline { display: flex; gap: 0.5rem; align-items: center; font-we
   justify-content: space-between;
   gap: 0.6rem;
   min-height: 5rem;
+  color: var(--text);
+  min-height: 44px;
 }
 .product-tile:hover:not(:disabled) { border-color: var(--ok); background: var(--card); }
 .product-tile .price-row { display: flex; align-items: center; justify-content: space-between; border-top: 1px dashed var(--border); padding-top: 0.5rem; }
-.product-tile .price-row span:first-child { font-weight: 800; }
+.product-tile .price-row span:first-child { font-weight: 800; color: var(--text); }
 .product-tile .plus { width: 1.8rem; height: 1.8rem; border-radius: 8px; background: var(--bg); color: var(--ok); font-weight: 800; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); }
 
 .cart-box { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1rem; }
