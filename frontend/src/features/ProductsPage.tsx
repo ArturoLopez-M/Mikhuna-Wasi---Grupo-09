@@ -47,25 +47,54 @@ export function ProductsPage({ api }: { api: Api }) {
   }
 
   return (
-    <section>
-      <form className="card form inline-form" onSubmit={create}>
-        <input placeholder="Nombre" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
-        <input placeholder="Precio (S/)" value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" required />
-        <button type="submit">Agregar</button>
-      </form>
-      {error && <p className="error" role="alert">{error}</p>}
-      <ul className="list">
-        {products.map((p) => (
-          <li key={p.id} className={p.isAvailable ? "" : "muted"}>
-            <span>
-              {p.name} · S/ {p.price}
-            </span>
-            <button className="link" onClick={() => void toggle(p)}>
-              {p.isAvailable ? "Marcar agotado" : "Marcar disponible"}
-            </button>
-          </li>
-        ))}
-      </ul>
+    <section style={{ maxWidth: "56rem", margin: "0 auto", display: "grid", gap: "1.2rem" }}>
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Catálogo de productos</h2>
+        <form className="inline-form" onSubmit={create} style={{ display: "grid", gap: "0.6rem" }}>
+          <input placeholder="Nombre" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
+          <input
+            placeholder="Precio (S/)"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            inputMode="decimal"
+            required
+          />
+          <button type="submit">Agregar</button>
+        </form>
+      </div>
+
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+        <table className="products-table">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Precio</th>
+              <th style={{ textAlign: "right" }}>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {products.map((p) => (
+              <tr key={p.id} className={p.isAvailable ? "" : "inactive"}>
+                <td>{p.name}</td>
+                <td>S/ {p.price}</td>
+                <td style={{ textAlign: "right" }}>
+                  <button className="link" onClick={() => void toggle(p)}>
+                    <span className={`chip ${p.isAvailable ? "chip-active" : "chip-inactive"}`}>
+                      {p.isAvailable ? "Disponible" : "Agotado"}
+                    </span>
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
