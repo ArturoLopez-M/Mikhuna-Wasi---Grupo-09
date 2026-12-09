@@ -67,14 +67,18 @@ export function defaultStatuses(role: Role): OrderStatus[] {
     case "cocina":
       return ["pending", "preparing"];
     case "caja":
-      // También ve lo ya cobrado (closed), para resolver reclamos o dudas.
-      return ["ready", "closed"];
+      // También ve lo ya cobrado (closed) y lo cancelado (ve todos los
+      // pedidos, no solo los de delivery), para resolver reclamos o dudas.
+      return ["ready", "closed", "cancelled"];
     case "delivery":
       // Un delivery ya pagado (closed) puede seguir esperando al repartidor.
-      return ["ready", "closed"];
+      // También ve lo cancelado: igual que con los demás estados, visibleFor()
+      // solo filtra por "es un pedido de delivery", no por repartidor asignado
+      // (ver su comentario), así que ve lo cancelado de cualquier repartidor.
+      return ["ready", "closed", "cancelled"];
     case "admin":
-      // El gerente supervisa todo el flujo, incluido lo ya cerrado.
-      return ["pending", "preparing", "ready", "closed"];
+      // El gerente supervisa todo el flujo, incluido lo ya cerrado y lo cancelado.
+      return ["pending", "preparing", "ready", "closed", "cancelled"];
     default:
       // El mesero no necesita ver lo ya cerrado.
       return ["pending", "preparing", "ready"];

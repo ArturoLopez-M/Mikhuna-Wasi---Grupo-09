@@ -83,9 +83,9 @@ describe("acciones por rol (RNF09)", () => {
 
   it("cada rol ve sus estados y sus pestañas", () => {
     expect(defaultStatuses("cocina")).toEqual(["pending", "preparing"]);
-    expect(defaultStatuses("caja")).toEqual(["ready", "closed"]);
-    expect(defaultStatuses("delivery")).toEqual(["ready", "closed"]);
-    expect(defaultStatuses("admin")).toEqual(["pending", "preparing", "ready", "closed"]);
+    expect(defaultStatuses("caja")).toEqual(["ready", "closed", "cancelled"]);
+    expect(defaultStatuses("delivery")).toEqual(["ready", "closed", "cancelled"]);
+    expect(defaultStatuses("admin")).toEqual(["pending", "preparing", "ready", "closed", "cancelled"]);
     expect(defaultStatuses("mesero")).toEqual(["pending", "preparing", "ready"]);
     expect(tabsFor("admin")).toEqual(["orders", "new-order", "products", "config"]);
     expect(tabsFor("mesero")).toEqual(["orders", "new-order"]);
