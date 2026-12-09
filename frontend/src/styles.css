@@ -160,8 +160,12 @@ label.inline, .inline { display: flex; gap: 0.5rem; align-items: center; font-we
 .order .items li { padding: 0.35rem 0; border-bottom: 1px solid #f0ece6; }
 .order .items .qty { color: var(--accent); font-weight: 800; margin-right: 0.4rem; }
 .order .delivery-box { margin: 0.5rem 0; font-size: 0.78rem; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.65rem; }
+.order .delivery-box p { margin: 0.15rem 0; }
 .order .delivery-box .name { font-weight: 700; color: var(--text); }
-.order .delivery-box .assigned { color: var(--ok); font-weight: 700; }
+.order .delivery-box .assigned { color: var(--text); font-weight: 600; }
+.order .delivery-box .delivery-outcome { font-weight: 700; color: var(--muted); }
+.order .delivery-box .delivery-outcome.ok { color: var(--ok); }
+.order .delivery-box .delivery-outcome.danger { color: var(--danger); }
 .order .total-row { font-size: 0.9rem; border-top: 1px solid var(--border); padding-top: 0.5rem; width: 100%; justify-content: space-between; display: flex; }
 .order .total-row strong { font-size: 1rem; }
 

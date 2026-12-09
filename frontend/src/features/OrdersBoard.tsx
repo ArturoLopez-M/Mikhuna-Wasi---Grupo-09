@@ -39,9 +39,11 @@ interface Props {
 
 export function OrdersBoard({ me, orders, api, onUpdated }: Props) {
   const statuses = defaultStatuses(me.role);
+  // Más reciente primero: así se revisa rápido qué se cerró último, sobre
+  // todo en "Cerrado", donde ahora se junta el historial de varios roles.
   const visible = orders
     .filter((o) => statuses.includes(o.status) && visibleFor(o, me))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const columns = COLUMN_ORDER.filter((s) => statuses.includes(s));
 
@@ -112,12 +114,24 @@ function OrderCard({ order, me, api, onUpdated }: { order: Order; me: Me; api: A
         </div>
         <span className={`badge badge-${order.status}`}>{STATUS_LABELS[order.status]}</span>
       </header>
-      {order.delivery && (
+      {order.delivery && (me.role === "delivery" || me.role === "admin") && (
         <div className="delivery-box">
           <p>
-            <em>{DELIVERY_LABELS[order.delivery.status]}</em>
+            <span
+              className={
+                order.delivery.status === "delivered"
+                  ? "delivery-outcome ok"
+                  : order.delivery.status === "failed"
+                    ? "delivery-outcome danger"
+                    : "delivery-outcome"
+              }
+            >
+              {DELIVERY_LABELS[order.delivery.status]}
+            </span>
           </p>
-          {order.delivery.assignedTo && <p className="assigned">Repartidor: {order.delivery.assignedTo.fullName}</p>}
+          <p className="assigned">
+            Repartidor: {order.delivery.assignedTo ? order.delivery.assignedTo.fullName : "Sin asignar"}
+          </p>
         </div>
       )}
       <ul className="items">
@@ -131,10 +145,12 @@ function OrderCard({ order, me, api, onUpdated }: { order: Order; me: Me; api: A
       </ul>
       {order.notes && <p className="muted">Nota: {order.notes}</p>}
       <footer>
-        <div className="total-row">
-          <span className="muted">Total</span>
-          <strong>S/ {order.total}</strong>
-        </div>
+        {me.role !== "cocina" && (
+          <div className="total-row">
+            <span className="muted">Total</span>
+            <strong>S/ {order.total}</strong>
+          </div>
+        )}
         <span className="muted">{new Date(order.createdAt).toLocaleTimeString("es-PE")}</span>
       </footer>
       {actions.includes("payment") && (
