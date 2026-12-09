@@ -85,7 +85,7 @@ jobs:
 
       - name: Terraform Plan
         if: inputs.accion != 'destroy'
-        run: terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
+        run: terraform plan -input=false ${{ github.event_name == 'pull_request' && '-refresh=false' || '' }} -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
 
       - name: Terraform Apply
         id: apply
