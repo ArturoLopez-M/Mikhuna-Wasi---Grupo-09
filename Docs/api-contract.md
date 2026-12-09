@@ -284,7 +284,7 @@ Eventos y roles que los reciben. El mapa está en `backend/src/config/notificati
 |---|---|---|
 | `order.created` | Crear pedido | cocina |
 | `order.preparing` | Iniciar preparación | mesero |
-| `order.ready` | Marcar listo | mesero |
+| `order.ready` | Marcar listo | mesero y cajero |
 | `order.paid` | Registrar pago | mesero y cajero |
 | `order.cancelled` | Cancelar pedido | cocina, mesero y cajero |
 | `delivery.updated` | Asignar, despachar, entregar o marcar fallida una entrega | repartidor |

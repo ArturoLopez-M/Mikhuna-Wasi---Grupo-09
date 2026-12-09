@@ -13,7 +13,7 @@ import type { Role } from "../types/auth";
 export const ROLES_BY_EVENT: Record<OrderEventType | "config.updated", readonly Role[]> = {
   "order.created": ["cocina"],
   "order.preparing": ["mesero"],
-  "order.ready": ["mesero"],
+  "order.ready": ["mesero", "caja"],
   "order.paid": ["mesero", "caja"],
   "order.cancelled": ["cocina", "mesero", "caja"],
   "delivery.updated": ["delivery"],
