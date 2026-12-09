@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Api } from "../api/client";
-import type { Me, Order } from "../api/types";
+import type { Me, Order, OrderStatus } from "../api/types";
 import { errorMessage } from "./errors";
 import { ACTION_LABELS, availableActions, defaultStatuses, type OrderAction, visibleFor } from "./permissions";
 
@@ -10,6 +10,17 @@ const STATUS_LABELS: Record<Order["status"], string> = {
   ready: "Listo",
   closed: "Cerrado",
   cancelled: "Cancelado",
+};
+
+// Orden y color de columna para cada estado posible (solo se muestran las
+// columnas que devuelve defaultStatuses para el rol activo).
+const COLUMN_ORDER: OrderStatus[] = ["pending", "preparing", "ready", "closed", "cancelled"];
+const COLUMN_DOT: Record<OrderStatus, string> = {
+  pending: "#d97706",
+  preparing: "#ea580c",
+  ready: "#4b6b50",
+  closed: "#a8a29e",
+  cancelled: "#b3261e",
 };
 
 const DELIVERY_LABELS = {
@@ -32,13 +43,31 @@ export function OrdersBoard({ me, orders, api, onUpdated }: Props) {
     .filter((o) => statuses.includes(o.status) && visibleFor(o, me))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-  if (visible.length === 0) return <p className="muted">No hay pedidos por ahora.</p>;
+  const columns = COLUMN_ORDER.filter((s) => statuses.includes(s));
 
   return (
-    <div className="grid">
-      {visible.map((o) => (
-        <OrderCard key={o.id} order={o} me={me} api={api} onUpdated={onUpdated} />
-      ))}
+    <div className="board">
+      {columns.map((status) => {
+        const inColumn = visible.filter((o) => o.status === status);
+        return (
+          <div className="board-column" key={status}>
+            <header>
+              <div>
+                <span className="dot" style={{ background: COLUMN_DOT[status] }} />
+                <h3>{STATUS_LABELS[status]}</h3>
+              </div>
+              <span className="count">{inColumn.length}</span>
+            </header>
+            <div className="grid">
+              {inColumn.length === 0 ? (
+                <div className="board-empty">Sin pedidos</div>
+              ) : (
+                inColumn.map((o) => <OrderCard key={o.id} order={o} me={me} api={api} onUpdated={onUpdated} />)
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -69,30 +98,43 @@ function OrderCard({ order, me, api, onUpdated }: { order: Order; me: Me; api: A
   }
 
   const actions = availableActions(order, me);
+  const shortId = order.id.slice(-4).toUpperCase();
 
   return (
-    <article className="card order">
+    <article className="card order" data-status={order.status}>
       <header>
-        <strong>{order.serviceType === "delivery" ? "Delivery" : order.tableLabel}</strong>
+        <div>
+          <span className="order-number">#{shortId}</span>{" "}
+          <span className="order-tag">{order.serviceType === "delivery" ? "Delivery" : order.tableLabel}</span>
+          <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+            {order.serviceType === "delivery" ? order.delivery?.address : `Mesero: ${order.createdBy.fullName}`}
+          </p>
+        </div>
         <span className={`badge badge-${order.status}`}>{STATUS_LABELS[order.status]}</span>
       </header>
       {order.delivery && (
-        <p className="delivery">
-          {order.delivery.address} · <em>{DELIVERY_LABELS[order.delivery.status]}</em>
-          {order.delivery.assignedTo && <> · {order.delivery.assignedTo.fullName}</>}
-        </p>
+        <div className="delivery-box">
+          <p>
+            <em>{DELIVERY_LABELS[order.delivery.status]}</em>
+          </p>
+          {order.delivery.assignedTo && <p className="assigned">Repartidor: {order.delivery.assignedTo.fullName}</p>}
+        </div>
       )}
       <ul className="items">
         {order.items.map((i) => (
           <li key={i.id}>
-            {i.quantity} × {i.productName}
+            <span className="qty">{i.quantity}×</span>
+            {i.productName}
             {i.notes && <span className="muted"> ({i.notes})</span>}
           </li>
         ))}
       </ul>
       {order.notes && <p className="muted">Nota: {order.notes}</p>}
       <footer>
-        <span>Total S/ {order.total}</span>
+        <div className="total-row">
+          <span className="muted">Total</span>
+          <strong>S/ {order.total}</strong>
+        </div>
         <span className="muted">{new Date(order.createdAt).toLocaleTimeString("es-PE")}</span>
       </footer>
       {actions.includes("payment") && (
@@ -108,13 +150,22 @@ function OrderCard({ order, me, api, onUpdated }: { order: Order; me: Me; api: A
       {actions.length > 0 && (
         <div className="actions">
           {actions.map((a) => (
-            <button key={a} disabled={busy} className={a === "cancel" || a === "delivery-failed" ? "danger" : ""} onClick={() => void run(a)}>
+            <button
+              key={a}
+              disabled={busy}
+              className={a === "cancel" || a === "delivery-failed" ? "ghost" : ""}
+              onClick={() => void run(a)}
+            >
               {ACTION_LABELS[a]}
             </button>
           ))}
         </div>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
     </article>
   );
 }

@@ -43,6 +43,23 @@ export function NewOrderForm({ api, serviceMode, onCreated }: Props) {
     .filter(([, q]) => q > 0)
     .map(([productId, quantity]) => ({ productId, quantity }));
 
+  const cartRows = items
+    .map(({ productId, quantity }) => {
+      const product = products.find((p) => p.id === productId);
+      return product ? { product, quantity } : null;
+    })
+    .filter((r): r is { product: Product; quantity: number } => r !== null);
+
+  const total = cartRows.reduce((acc, r) => acc + Number(r.product.price) * r.quantity, 0);
+
+  function setProductQty(id: string, value: number) {
+    setQty({ ...qty, [id]: Math.max(0, Math.min(99, value)) });
+  }
+
+  function addOne(id: string) {
+    setProductQty(id, (qty[id] ?? 0) + 1);
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (items.length === 0) {
@@ -71,52 +88,96 @@ export function NewOrderForm({ api, serviceMode, onCreated }: Props) {
   }
 
   return (
-    <form className="card form" onSubmit={submit}>
-      {serviceMode === "both" && (
-        <fieldset className="inline">
-          <label>
-            <input type="radio" checked={serviceType === "dine_in"} onChange={() => setServiceType("dine_in")} /> En local
-          </label>
-          <label>
-            <input type="radio" checked={serviceType === "delivery"} onChange={() => setServiceType("delivery")} /> Delivery
-          </label>
-        </fieldset>
-      )}
-      {serviceType === "dine_in" ? (
-        <label>
-          Mesa
-          <input value={tableLabel} onChange={(e) => setTableLabel(e.target.value)} maxLength={30} required />
-        </label>
-      ) : (
-        <label>
-          Dirección de entrega
-          <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} required />
-        </label>
-      )}
-      <div className="products">
-        {products.map((p) => (
-          <label key={p.id} className="product-row">
-            <span>
-              {p.name} <span className="muted">S/ {p.price}</span>
-            </span>
-            <input
-              type="number"
-              min={0}
-              max={99}
-              value={qty[p.id] ?? 0}
-              onChange={(e) => setQty({ ...qty, [p.id]: Math.max(0, Math.min(99, Number(e.target.value))) })}
-            />
-          </label>
-        ))}
+    <div className="new-order">
+      <div>
+        <div className="card" style={{ marginBottom: "0.8rem" }}>
+          <h2 style={{ margin: 0 }}>Productos disponibles</h2>
+        </div>
+        <div className="product-picker">
+          {products.map((p) => (
+            <button type="button" key={p.id} className="product-tile" onClick={() => addOne(p.id)}>
+              <span>{p.name}</span>
+              <div className="price-row">
+                <span>S/ {p.price}</span>
+                <span className="plus">+</span>
+              </div>
+            </button>
+          ))}
+        </div>
       </div>
-      <label>
-        Nota (opcional)
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
-      </label>
-      {message && <p className={message.kind} role="alert">{message.text}</p>}
-      <button type="submit" disabled={busy}>
-        {busy ? "Enviando..." : "Registrar pedido"}
-      </button>
-    </form>
+
+      <form className="cart-box" onSubmit={submit}>
+        <h3 style={{ marginTop: 0 }}>Nuevo pedido</h3>
+
+        {serviceMode === "both" && (
+          <fieldset className="inline" style={{ marginBottom: "0.8rem" }}>
+            <label>
+              <input type="radio" checked={serviceType === "dine_in"} onChange={() => setServiceType("dine_in")} /> En
+              local
+            </label>
+            <label>
+              <input type="radio" checked={serviceType === "delivery"} onChange={() => setServiceType("delivery")} />{" "}
+              Delivery
+            </label>
+          </fieldset>
+        )}
+
+        {serviceType === "dine_in" ? (
+          <label>
+            Mesa
+            <input value={tableLabel} onChange={(e) => setTableLabel(e.target.value)} maxLength={30} required />
+          </label>
+        ) : (
+          <label>
+            Dirección de entrega
+            <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} required />
+          </label>
+        )}
+
+        <div className="cart-list">
+          {cartRows.length === 0 ? (
+            <p className="muted" style={{ textAlign: "center", padding: "1.5rem 0" }}>
+              Toca un producto para agregarlo al pedido.
+            </p>
+          ) : (
+            cartRows.map(({ product, quantity }) => (
+              <div key={product.id} className="cart-row">
+                <div className="line">
+                  <span>{product.name}</span>
+                  <div className="qty-stepper">
+                    <button type="button" onClick={() => setProductQty(product.id, quantity - 1)}>
+                      -
+                    </button>
+                    <span>{quantity}</span>
+                    <button type="button" onClick={() => setProductQty(product.id, quantity + 1)}>
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <label>
+          Nota (opcional)
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
+        </label>
+
+        <div className="total-row">
+          <span className="muted">Total</span>
+          <strong>S/ {total.toFixed(2)}</strong>
+        </div>
+
+        {message && (
+          <p className={message.kind} role="alert">
+            {message.text}
+          </p>
+        )}
+        <button type="submit" disabled={busy || items.length === 0}>
+          {busy ? "Enviando..." : "Registrar pedido"}
+        </button>
+      </form>
+    </div>
   );
 }
