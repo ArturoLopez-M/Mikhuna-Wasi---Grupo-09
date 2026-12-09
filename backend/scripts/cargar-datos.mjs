@@ -131,7 +131,7 @@ export function dividirSentencias(sql) {
   const sentencias = [];
   let actual = [];
   let dentroDeDolares = false;
-  for (const linea of sql.replace(/^FEFF/, "").split(/\r?\n/)) {
+  for (const linea of sql.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const sinComentario = linea.replace(/--.*$/, "");
     if (!sinComentario.trim() && !actual.length) continue;
     actual.push(sinComentario);

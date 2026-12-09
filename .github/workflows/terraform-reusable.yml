@@ -83,9 +83,14 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      # En un pull request se usa un rol de IAM restringido (de solo plan) que no tiene
+      # permiso para leer el valor del secreto de Aurora en Secrets Manager, así que el
+      # refresh de terraform plan falla ahí. Con -refresh=false se omite ese refresh y se
+      # planea contra el último estado conocido; el push/apply sigue con refresh normal
+      # porque usa el rol completo.
       - name: Terraform Plan
         if: inputs.accion != 'destroy'
-        run: terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan
+        run: terraform plan -input=false -var-file=environments/${{ inputs.ambiente }}.tfvars -out=tfplan ${{ github.event_name == 'pull_request' && '-refresh=false' || '' }}
 
       - name: Terraform Apply
         id: apply
