@@ -35,8 +35,8 @@ const statusUpdate = /UPDATE orders SET status = \$3/;
 // start-preparing y mark-ready
 // ---------------------------------------------------------------------------
 describe.each([
-  { name: "start-preparing", from: "pending", to: "preparing", allowed: ["kitchen", "admin"], denied: ["waiter", "cashier"] },
-  { name: "mark-ready", from: "preparing", to: "ready", allowed: ["kitchen", "admin"], denied: ["waiter", "cashier"] },
+  { name: "start-preparing", from: "pending", to: "preparing", allowed: ["cocina", "admin"], denied: ["mesero", "caja"] },
+  { name: "mark-ready", from: "preparing", to: "ready", allowed: ["cocina", "admin"], denied: ["mesero", "caja"] },
 ] as const)("POST /orders/:id/$name", ({ name, from, to, allowed, denied }) => {
   it.each(denied)("%s no tiene permiso (403, sin tocar la base)", async (role) => {
     const t = setup(role);
@@ -101,14 +101,14 @@ describe.each([
 // cancel
 // ---------------------------------------------------------------------------
 describe("POST /orders/:id/cancel", () => {
-  it.each(["kitchen", "cashier"] as const)("%s no tiene permiso (403)", async (role) => {
+  it.each(["cocina", "caja"] as const)("%s no tiene permiso (403)", async (role) => {
     const t = setup(role);
     expect((await request(t.app).post(action("cancel"))).status).toBe(403);
     expect(t.calls).toHaveLength(0);
   });
 
   it("mesero cancela su propio pedido en pending (200)", async () => {
-    const t = setup("waiter", [locked("pending", USER), ...orderView({ status: "cancelled" })]);
+    const t = setup("mesero", [locked("pending", USER), ...orderView({ status: "cancelled" })]);
     const res = await request(t.app).post(action("cancel"));
 
     expect(res.status).toBe(200);
@@ -117,7 +117,7 @@ describe("POST /orders/:id/cancel", () => {
   });
 
   it("mesero no cancela el pedido de otro empleado: 403 FORBIDDEN", async () => {
-    const t = setup("waiter", [locked("pending", OTHER_USER)]);
+    const t = setup("mesero", [locked("pending", OTHER_USER)]);
     const res = await request(t.app).post(action("cancel"));
 
     expect(res.status).toBe(403);
@@ -126,7 +126,7 @@ describe("POST /orders/:id/cancel", () => {
   });
 
   it("la propiedad se revisa ANTES que el estado (ajeno y en preparing: 403, no 409)", async () => {
-    const t = setup("waiter", [locked("preparing", OTHER_USER)]);
+    const t = setup("mesero", [locked("preparing", OTHER_USER)]);
     const res = await request(t.app).post(action("cancel"));
 
     expect(res.status).toBe(403);
@@ -135,7 +135,7 @@ describe("POST /orders/:id/cancel", () => {
   it.each(["preparing", "ready", "closed", "cancelled"])(
     "mesero con pedido propio en %s: 409",
     async (status) => {
-      const t = setup("waiter", [locked(status, USER)]);
+      const t = setup("mesero", [locked(status, USER)]);
       const res = await request(t.app).post(action("cancel"));
 
       expect(res.status).toBe(409);
@@ -190,7 +190,7 @@ describe("POST /orders/:id/payment", () => {
     ];
   };
 
-  it.each(["waiter", "kitchen"] as const)("%s no tiene permiso (403)", async (role) => {
+  it.each(["mesero", "cocina"] as const)("%s no tiene permiso (403)", async (role) => {
     const t = setup(role);
     const res = await request(t.app).post(action("payment")).send(body);
 
@@ -198,7 +198,7 @@ describe("POST /orders/:id/payment", () => {
     expect(t.calls).toHaveLength(0);
   });
 
-  it.each(["cashier", "admin"] as const)("%s cobra un pedido listo (200)", async (role) => {
+  it.each(["caja", "admin"] as const)("%s cobra un pedido listo (200)", async (role) => {
     const t = setup(role, payable());
     const res = await request(t.app).post(action("payment")).send(body);
 
@@ -211,7 +211,7 @@ describe("POST /orders/:id/payment", () => {
   });
 
   it("el monto se compara en la base, con el total calculado de las líneas", async () => {
-    const t = setup("cashier", payable());
+    const t = setup("caja", payable());
     await request(t.app).post(action("payment")).send({ method: "card", amount: "70" });
 
     expect(t.paramsOf(/AS ok/)).toEqual([RESTAURANT, ORDER, "70"]);
@@ -219,7 +219,7 @@ describe("POST /orders/:id/payment", () => {
   });
 
   it("ya tiene pago: 409 ORDER_ALREADY_PAID, aunque el estado ya sea closed", async () => {
-    const t = setup("cashier", payable({ paid: true, status: "closed" }));
+    const t = setup("caja", payable({ paid: true, status: "closed" }));
     const res = await request(t.app).post(action("payment")).send(body);
 
     expect(res.status).toBe(409);
@@ -230,7 +230,7 @@ describe("POST /orders/:id/payment", () => {
   it.each(["pending", "preparing", "cancelled", "closed"])(
     "estado %s sin pago: 409 INVALID_ORDER_STATUS",
     async (status) => {
-      const t = setup("cashier", payable({ status }));
+      const t = setup("caja", payable({ status }));
       const res = await request(t.app).post(action("payment")).send(body);
 
       expect(res.status).toBe(409);
@@ -240,14 +240,14 @@ describe("POST /orders/:id/payment", () => {
   );
 
   it("el estado se revisa ANTES que el monto", async () => {
-    const t = setup("cashier", payable({ status: "preparing", amountOk: false }));
+    const t = setup("caja", payable({ status: "preparing", amountOk: false }));
     const res = await request(t.app).post(action("payment")).send(body);
 
     expect(res.body.error.code).toBe("INVALID_ORDER_STATUS");
   });
 
   it("monto distinto del total: 409 PAYMENT_AMOUNT_MISMATCH sin registrar el pago", async () => {
-    const t = setup("cashier", payable({ amountOk: false }));
+    const t = setup("caja", payable({ amountOk: false }));
     const res = await request(t.app).post(action("payment")).send({ method: "cash", amount: "69.99" });
 
     expect(res.status).toBe(409);
@@ -258,7 +258,7 @@ describe("POST /orders/:id/payment", () => {
 
   it("red de seguridad: si el UNIQUE de la base salta (23505), responde ORDER_ALREADY_PAID", async () => {
     const duplicate = Object.assign(new Error("duplicate key"), { code: "23505" });
-    const t = setup("cashier", [
+    const t = setup("caja", [
       ...payable().filter(([re]) => !/INSERT INTO payments/.test(re.source)),
       [/INSERT INTO payments/, () => duplicate],
     ]);
@@ -270,7 +270,7 @@ describe("POST /orders/:id/payment", () => {
   });
 
   it("otro error de la base no se disfraza: 500 y ROLLBACK", async () => {
-    const t = setup("cashier", [
+    const t = setup("caja", [
       ...payable(),
       [/INSERT INTO payments/, () => new Error("caída de la base")],
     ]);
@@ -281,7 +281,7 @@ describe("POST /orders/:id/payment", () => {
   });
 
   it("pedido de otro restaurante o inexistente: 404", async () => {
-    const t = setup("cashier", [noOrder]);
+    const t = setup("caja", [noOrder]);
     expect((await request(t.app).post(action("payment")).send(body)).status).toBe(404);
   });
 
@@ -301,7 +301,7 @@ describe("POST /orders/:id/payment", () => {
     ];
 
     it.each(invalid)("%s", async (_name, payload) => {
-      const t = setup("cashier");
+      const t = setup("caja");
       const req = request(t.app).post(action("payment"));
       const res = await (payload === undefined ? req : req.send(payload as object));
 
@@ -311,7 +311,7 @@ describe("POST /orders/:id/payment", () => {
     });
 
     it.each(["cash", "card", "digital_wallet"])("method %s es válido", async (method) => {
-      const t = setup("cashier", payable());
+      const t = setup("caja", payable());
       const res = await request(t.app).post(action("payment")).send({ method, amount: "70" });
 
       expect(res.status).toBe(200);

@@ -11,14 +11,14 @@ import type { Role } from "../types/auth";
 //   - quien hizo la operación recibe además su confirmación o el motivo del
 //     rechazo ("write.result"), sea cual sea su rol.
 export const ROLES_BY_EVENT: Record<OrderEventType | "config.updated", readonly Role[]> = {
-  "order.created": ["kitchen"],
-  "order.preparing": ["waiter"],
-  "order.ready": ["waiter"],
-  "order.paid": ["waiter", "cashier"],
-  "order.cancelled": ["kitchen", "waiter", "cashier"],
+  "order.created": ["cocina"],
+  "order.preparing": ["mesero"],
+  "order.ready": ["mesero", "caja"],
+  "order.paid": ["mesero", "caja"],
+  "order.cancelled": ["cocina", "mesero", "caja"],
   "delivery.updated": ["delivery"],
   // La modalidad del restaurante cambia lo que muestran todas las pantallas.
-  "config.updated": ["waiter", "kitchen", "cashier", "delivery"],
+  "config.updated": ["mesero", "cocina", "caja", "delivery"],
 };
 
 export const ALWAYS_NOTIFIED: readonly Role[] = ["admin"];

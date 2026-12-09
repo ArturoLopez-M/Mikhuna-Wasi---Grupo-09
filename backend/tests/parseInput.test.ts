@@ -117,7 +117,7 @@ describe("parseInput dentro de una ruta", () => {
       query: {},
       headers: {},
       body,
-      identity: asRole("waiter"),
+      identity: asRole("mesero"),
     });
 
   it("responde 400 en el formato del contrato cuando el cuerpo es inválido", async () => {

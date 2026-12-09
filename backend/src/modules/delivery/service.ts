@@ -40,20 +40,32 @@ async function changeDelivery(
   check: (order: LockedOrder) => void,
   to: DeliveryStatus,
   assignTo?: string,
+  // Si la entrega falla, el pedido también pasa a este estado (RN: una
+  // entrega "failed" deja el pedido como cancelado, no como activo). No
+  // aplica si el pedido ya fue cobrado (closed): no se cancela un pedido
+  // pagado, solo queda marcado el fallo de entrega.
+  orderStatusToOnFail?: "cancelled",
 ) {
   const { restaurantId } = identity;
   return db.transaction(async (tx) => {
     const order = await lockOrder(tx, restaurantId, id);
     check(order);
 
+    const orderStatusTo =
+      orderStatusToOnFail && order.status !== "closed" ? orderStatusToOnFail : null;
+
     await tx.query(
       `UPDATE orders
           SET delivery_status = $3,
-              assigned_to = COALESCE($4, assigned_to)
+              assigned_to = COALESCE($4, assigned_to),
+              status = COALESCE($5, status)
         WHERE restaurant_id = $1 AND id = $2`,
-      [restaurantId, id, to, assignTo ?? null],
+      [restaurantId, id, to, assignTo ?? null, orderStatusTo],
     );
     await recordStatus(tx, identity, id, order.delivery_status ?? null, to, "delivery_status");
+    if (orderStatusTo) {
+      await recordStatus(tx, identity, id, order.status, orderStatusTo);
+    }
     return loadOrder(tx, restaurantId, id);
   });
 }
@@ -97,6 +109,9 @@ export function deliverOrder(db: Database, identity: AuthIdentity, id: string) {
   );
 }
 
+// Si no se pudo entregar, el pedido queda cancelado (no se cobra ni se
+// reintenta): el repartidor marca "failed" y el pedido deja de aparecer como
+// activo para mesero/cocina/caja.
 export function failDelivery(db: Database, identity: AuthIdentity, id: string) {
   return changeDelivery(
     db,
@@ -107,6 +122,8 @@ export function failDelivery(db: Database, identity: AuthIdentity, id: string) {
       requireCourier(order, identity);
     },
     "failed",
+    undefined,
+    "cancelled",
   );
 }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createApi } from "./api/client";
 import type { Me, Order, ServiceMode } from "./api/types";
 import type { Session } from "./auth/session";
+import { MikhunaWasiLogo } from "./components/Logo";
 import { StatusBar } from "./components/StatusBar";
 import { config, OFFLINE_AFTER_MS, POLL_EVERY_MS, WRITE_RESULT_TIMEOUT_MS } from "./config";
 import { ConfigPage } from "./features/ConfigPage";
@@ -120,9 +121,13 @@ export function Shell({ session, onSignOut }: Props) {
   return (
     <div className="shell">
       <header className="topbar">
-        <div>
-          <strong>{me.restaurant.name}</strong>
-          <span className="muted"> · {me.fullName}</span>
+        <div className="brand">
+          <MikhunaWasiLogo variant="icon" />
+          <div>
+            <span className="eyebrow">Mikhuna Wasi</span>
+            <strong>{me.restaurant.name}</strong>
+            <span className="muted"> · {me.fullName}</span>
+          </div>
         </div>
         <button className="link" onClick={() => void onSignOut()}>
           Salir

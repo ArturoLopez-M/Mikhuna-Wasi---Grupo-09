@@ -44,7 +44,7 @@ const update = /UPDATE orders\s+SET delivery_status/;
 const history = /INSERT INTO order_status_history/;
 
 describe("permisos de la Lambda Delivery", () => {
-  it.each(["waiter", "kitchen", "cashier"] as const)("%s no puede despachar (403, sin tocar la base)", async (role) => {
+  it.each(["mesero", "cocina", "caja"] as const)("%s no puede despachar (403, sin tocar la base)", async (role) => {
     const t = setup(role);
     const res = await request(t.app).post(`${URL}/dispatch`);
 
@@ -67,7 +67,7 @@ describe("POST /orders/:id/dispatch", () => {
     const res = await request(t.app).post(`${URL}/dispatch`);
 
     expect(res.status).toBe(200);
-    expect(t.paramsOf(update)).toEqual([RESTAURANT, ORDER, "on_the_way", USER]);
+    expect(t.paramsOf(update)).toEqual([RESTAURANT, ORDER, "on_the_way", USER, null]);
     expect(t.paramsOf(history)).toEqual([
       RESTAURANT, ORDER, "pending_dispatch", "on_the_way", USER, "delivery_status",
     ]);
@@ -115,7 +115,7 @@ describe("POST /orders/:id/dispatch", () => {
     const res = await request(con.app).post(`${URL}/dispatch`);
     expect(res.status).toBe(200);
     // No cambia el repartidor: COALESCE(null, assigned_to).
-    expect(con.paramsOf(update)).toEqual([RESTAURANT, ORDER, "on_the_way", null]);
+    expect(con.paramsOf(update)).toEqual([RESTAURANT, ORDER, "on_the_way", null, null]);
   });
 
   it("pedido inexistente o de otro restaurante: 404", async () => {
@@ -126,9 +126,9 @@ describe("POST /orders/:id/dispatch", () => {
 });
 
 describe.each([
-  { action: "deliver", to: "delivered" },
-  { action: "delivery-failed", to: "failed" },
-])("POST /orders/:id/$action", ({ action, to }) => {
+  { action: "deliver", to: "delivered", orderStatus: null },
+  { action: "delivery-failed", to: "failed", orderStatus: "cancelled" },
+])("POST /orders/:id/$action", ({ action, to, orderStatus }) => {
   const onTheWay = (assigned = USER) => locked({ delivery_status: "on_the_way", assigned_to: assigned });
 
   it(`el repartidor asignado pasa la entrega a ${to}`, async () => {
@@ -136,9 +136,28 @@ describe.each([
     const res = await request(t.app).post(`${URL}/${action}`);
 
     expect(res.status).toBe(200);
-    expect(t.paramsOf(update)).toEqual([RESTAURANT, ORDER, to, null]);
+    expect(t.paramsOf(update)).toEqual([RESTAURANT, ORDER, to, null, orderStatus]);
     expect(t.paramsOf(history)).toEqual([RESTAURANT, ORDER, "on_the_way", to, USER, "delivery_status"]);
+    if (orderStatus) {
+      const statusInserts = t.calls.filter((c) => history.test(c.text));
+      expect(statusInserts[1]?.params).toEqual([RESTAURANT, ORDER, "ready", orderStatus, USER, "status"]);
+    }
   });
+
+  if (action === "delivery-failed") {
+    it("si el pedido ya estaba pagado (closed), no se cancela, solo falla la entrega", async () => {
+      const t = setup("delivery", [
+        locked({ delivery_status: "on_the_way", assigned_to: USER, status: "closed" }),
+        ...orderView({ status: "closed" }),
+      ]);
+      const res = await request(t.app).post(`${URL}/${action}`);
+
+      expect(res.status).toBe(200);
+      expect(t.paramsOf(update)).toEqual([RESTAURANT, ORDER, "failed", null, null]);
+      const statusInserts = t.calls.filter((c) => history.test(c.text));
+      expect(statusInserts).toHaveLength(1);
+    });
+  }
 
   it("otro repartidor no puede (403)", async () => {
     const t = setup("delivery", [onTheWay(OTHER_USER)]);

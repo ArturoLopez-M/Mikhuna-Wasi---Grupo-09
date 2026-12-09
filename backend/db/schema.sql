@@ -17,7 +17,7 @@ CREATE TABLE users (
     cognito_sub   TEXT NOT NULL UNIQUE,
     email         TEXT NOT NULL,
     full_name     TEXT NOT NULL CHECK (btrim(full_name) <> ''),
-    role          TEXT NOT NULL CHECK (role IN ('admin', 'waiter', 'kitchen', 'cashier', 'delivery')),
+    role          TEXT NOT NULL CHECK (role IN ('admin', 'mesero', 'cocina', 'caja', 'delivery')),
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- Necesaria para claves foraneas compuestas (restaurant_id, user_id).
@@ -79,6 +79,15 @@ CREATE INDEX orders_restaurant_status_idx ON orders (restaurant_id, status);
 CREATE UNIQUE INDEX orders_idempotency_key_idx
     ON orders (restaurant_id, created_by, idempotency_key)
     WHERE idempotency_key IS NOT NULL;
+
+-- Una mesa no puede tener dos pedidos activos (pending/preparing/ready) a la
+-- vez. UPPER(BTRIM(...)) para que "Mesa 5" y "mesa 5" cuenten como la misma
+-- mesa. El backend ya valida esto con SELECT ... FOR UPDATE antes de
+-- insertar; este índice es la garantía final ante dos altas simultáneas
+-- cuando la mesa todavía no tenía ningún pedido activo que bloquear.
+CREATE UNIQUE INDEX orders_active_table_idx
+    ON orders (restaurant_id, UPPER(BTRIM(table_label)))
+    WHERE service_type = 'dine_in' AND status IN ('pending', 'preparing', 'ready');
 
 CREATE TABLE order_items (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),

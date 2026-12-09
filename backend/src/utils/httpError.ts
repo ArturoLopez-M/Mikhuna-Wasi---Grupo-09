@@ -11,6 +11,7 @@ export type ErrorCode =
   | "PRODUCT_LIMIT_REACHED"
   | "SERVICE_MODE_NOT_ALLOWED"
   | "INVALID_DELIVERY_STATUS"
+  | "TABLE_OCCUPIED"
   | "INTERNAL_ERROR";
 
 export interface ErrorDetail {

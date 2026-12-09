@@ -47,7 +47,7 @@ describe("GET /products", () => {
   });
 
   it("los demás roles solo ven los disponibles", async () => {
-    const t = setup("waiter", [[/FROM products/, () => []]]);
+    const t = setup("mesero", [[/FROM products/, () => []]]);
     await request(t.app).get(URL);
     expect(t.paramsOf(/FROM products/)).toEqual([RESTAURANT, true]);
   });
@@ -59,7 +59,7 @@ describe("GET /products", () => {
   });
 
   it("un no-admin con available=false recibe 403", async () => {
-    const t = setup("kitchen");
+    const t = setup("cocina");
     const res = await request(t.app).get(`${URL}?available=false`);
 
     expect(res.status).toBe(403);
@@ -102,7 +102,7 @@ describe("POST /products", () => {
     expect(t.ran(/INSERT INTO products/)).toBe(false);
   });
 
-  it.each(["waiter", "kitchen", "cashier", "delivery"] as const)("%s no puede crear (403)", async (role) => {
+  it.each(["mesero", "cocina", "caja", "delivery"] as const)("%s no puede crear (403)", async (role) => {
     const t = setup(role);
     const res = await request(t.app).post(URL).send(valid);
 
@@ -171,7 +171,7 @@ describe("PATCH /products/:id", () => {
   });
 
   it("un no-admin no puede editar (403)", async () => {
-    const t = setup("waiter");
+    const t = setup("mesero");
     const res = await request(t.app).patch(`${URL}/${P1}`).send({ price: "10" });
     expect(res.status).toBe(403);
   });

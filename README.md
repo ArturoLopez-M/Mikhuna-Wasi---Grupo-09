@@ -60,7 +60,7 @@ node scripts/cargar-datos.mjs todo --ambiente dev --dry-run --salida carga.sql  
 node scripts/cargar-datos.mjs todo --ambiente dev                                # esquema, rds_iam, datos y usuarios de Cognito
 ```
 
-Crea el esquema, concede `rds_iam` al usuario administrador y carga 20 restaurantes con 300 usuarios, 400 productos y 40 pedidos. Es repetible: no duplica datos. En Cognito crea un usuario por rol en los 2 primeros restaurantes y guarda sus contraseñas solo en `backend/scripts/.credenciales-prueba.<ambiente>.json`, que Git ignora. En prod exige `--permitir-prod`.
+Crea el esquema, concede `rds_iam` al usuario administrador y carga 20 restaurantes con 300 usuarios, 400 productos y 40 pedidos. Es repetible: no duplica datos. En Cognito crea un usuario por rol en los 2 primeros restaurantes, con una contraseña fija y permanente por rol. Esas contraseñas se leen de `backend/scripts/.contrasenas-fijas.json`, que se crea copiando `contrasenas-fijas.ejemplo.json` y que Git ignora; sin ese archivo el script se detiene. El resumen de credenciales queda solo en `backend/scripts/.credenciales-prueba.<ambiente>.json`, que Git también ignora. En prod exige `--permitir-prod`.
 
 Pruebas y empaquetado:
 

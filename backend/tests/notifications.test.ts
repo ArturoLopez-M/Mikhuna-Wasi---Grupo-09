@@ -17,11 +17,11 @@ const OTHER_RESTAURANT = "55555555-5555-4555-8555-555555555555";
 const screens = () =>
   fakeConnections([
     { connectionId: "admin", restaurantId: RESTAURANT, userId: "u-admin", role: "admin" },
-    { connectionId: "mesero", restaurantId: RESTAURANT, userId: USER, role: "waiter" },
-    { connectionId: "cocina", restaurantId: RESTAURANT, userId: "u-cocina", role: "kitchen" },
-    { connectionId: "caja", restaurantId: RESTAURANT, userId: "u-caja", role: "cashier" },
+    { connectionId: "mesero", restaurantId: RESTAURANT, userId: USER, role: "mesero" },
+    { connectionId: "cocina", restaurantId: RESTAURANT, userId: "u-cocina", role: "cocina" },
+    { connectionId: "caja", restaurantId: RESTAURANT, userId: "u-caja", role: "caja" },
     { connectionId: "reparto", restaurantId: RESTAURANT, userId: "u-reparto", role: "delivery" },
-    { connectionId: "cocina-otro", restaurantId: OTHER_RESTAURANT, userId: OTHER_USER, role: "kitchen" },
+    { connectionId: "cocina-otro", restaurantId: OTHER_RESTAURANT, userId: OTHER_USER, role: "cocina" },
   ]);
 
 const orderEvent = (type: string) => ({
@@ -48,18 +48,18 @@ describe("mapa de eventos a roles", () => {
 
 describe("Lambda de Notificaciones", () => {
   it.each<[string, Role[]]>([
-    ["order.created", ["kitchen"]],
-    ["order.preparing", ["waiter"]],
-    ["order.ready", ["waiter"]],
-    ["order.paid", ["waiter", "cashier"]],
-    ["order.cancelled", ["kitchen", "waiter", "cashier"]],
+    ["order.created", ["cocina"]],
+    ["order.preparing", ["mesero"]],
+    ["order.ready", ["mesero", "caja"]],
+    ["order.paid", ["mesero", "caja"]],
+    ["order.cancelled", ["cocina", "mesero", "caja"]],
     ["delivery.updated", ["delivery"]],
   ])("%s avisa a %j y al administrador de su restaurante", async (type, roles) => {
     const names: Record<Role, string> = {
       admin: "admin",
-      waiter: "mesero",
-      kitchen: "cocina",
-      cashier: "caja",
+      mesero: "mesero",
+      cocina: "cocina",
+      caja: "caja",
       delivery: "reparto",
     };
     const { to } = await deliver(orderEvent(type));
@@ -89,7 +89,7 @@ describe("Lambda de Notificaciones", () => {
 
   it("write.result llega solo a las pantallas de quien hizo la operación", async () => {
     const c = screens();
-    await c.connections.save("mesero-tablet", { userId: USER, restaurantId: RESTAURANT, role: "waiter" });
+    await c.connections.save("mesero-tablet", { userId: USER, restaurantId: RESTAURANT, role: "mesero" });
     const body = { error: { code: "INVALID_ORDER_STATUS", message: "x" } };
 
     const { n, to } = await deliver(
