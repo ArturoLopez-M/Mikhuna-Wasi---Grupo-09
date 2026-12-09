@@ -202,6 +202,64 @@ describe("POST /orders: reglas de negocio", () => {
     expect(t.events).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
+  it("mesa con un pedido activo (pending/preparing/ready): 409 TABLE_OCCUPIED, sin escribir nada", async () => {
+    const t = setup("mesero", [
+      [/BTRIM\(table_label\)/, () => [{ "?column?": 1 }]],
+      products(),
+    ]);
+    const res = await request(t.app).post(URL).send(valid);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("TABLE_OCCUPIED");
+    expect(t.ran(/INSERT/)).toBe(false);
+    expect(t.events).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it("mesa libre (sin pedido activo): sí se crea", async () => {
+    const t = setup("mesero", happyPath);
+    const res = await request(t.app).post(URL).send(valid);
+    expect(res.status).toBe(201);
+  });
+
+  it("la comparación de mesa ignora mayúsculas y espacios ('Mesa 5' = 'mesa 5')", async () => {
+    const t = setup("mesero", [
+      [/BTRIM\(table_label\)/, () => [{ "?column?": 1 }]],
+      products(),
+    ]);
+    const res = await request(t.app).post(URL).send({ ...valid, tableLabel: "  mesa 4  " });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("TABLE_OCCUPIED");
+  });
+
+  it("un pedido de delivery no valida mesa (no aplica)", async () => {
+    const t = setup("mesero", happyPath);
+    const res = await request(t.app)
+      .post(URL)
+      .send({ serviceType: "delivery", deliveryAddress: "Av. X 123", items: [{ productId: P1, quantity: 1 }] });
+
+    expect(t.ran(/BTRIM\(table_label\)/)).toBe(false);
+    expect(res.status).not.toBe(409);
+  });
+
+  it("dos altas simultáneas a la misma mesa: el índice único de la base rechaza la segunda (409 TABLE_OCCUPIED)", async () => {
+    // La mesa todavía no tenía ningún pedido activo (el SELECT ... FOR UPDATE
+    // no bloqueó nada), pero el INSERT choca con orders_active_table_idx.
+    const conflict = Object.assign(new Error("duplicate key"), {
+      code: "23505",
+      constraint: "orders_active_table_idx",
+    });
+    const t = setup("mesero", [
+      products(),
+      [/INSERT INTO orders/, () => conflict],
+    ]);
+    const res = await request(t.app).post(URL).send(valid);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("TABLE_OCCUPIED");
+    expect(t.events).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
   it("si falla el INSERT de una línea, se hace ROLLBACK y responde 500", async () => {
     const t = setup("mesero", [
       ...happyPath.filter(([re]) => !/order_items/.test(re.source)),

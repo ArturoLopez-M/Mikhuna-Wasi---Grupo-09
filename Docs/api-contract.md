@@ -69,6 +69,7 @@ Formato único:
 | 409 | `PRODUCT_LIMIT_REACHED` | Se alcanzó el tope de 200 productos |
 | 409 | `SERVICE_MODE_NOT_ALLOWED` | El restaurante no atiende ese tipo de pedido (por ejemplo, delivery en un restaurante solo en local) |
 | 409 | `INVALID_DELIVERY_STATUS` | El pedido no es de delivery o la entrega no está en un estado válido para la acción |
+| 409 | `TABLE_OCCUPIED` | La mesa ya tiene un pedido activo (`pending`, `preparing` o `ready`) |
 | 500 | `INTERNAL_ERROR` | Error inesperado. No filtra información interna; el detalle va solo al log, sin tokens ni datos sensibles |
 
 ## 4. Roles y permisos
@@ -211,6 +212,7 @@ Pedido completo (misma forma en creación, detalle, lista y acciones):
 - Cabecera opcional `Idempotency-Key` (RNF01/RNF02): de 1 a 100 caracteres ASCII visibles; se recomienda un UUID que el frontend genera **una vez por pedido** y reutiliza en cada reintento. Si el mismo usuario ya creó un pedido con esa clave, se devuelve ese pedido con `201` y la cabecera `Idempotent-Replayed: true`, sin crear otro (también ante dos reintentos simultáneos). Sin cabecera, se usa el `requestId` de API Gateway como clave, así una reentrega de SQS tampoco duplica el pedido. La clave es única por usuario y restaurante. Una clave inválida da `400 VALIDATION_ERROR` con `field: "Idempotency-Key"`. El cuerpo del reintento no se compara con el original: reutilizar una clave para otro pedido devuelve el pedido anterior.
 - `productId` inexistente o de otro restaurante: `400`, con el mismo mensaje en ambos casos.
 - Producto no disponible: `409 PRODUCT_UNAVAILABLE`, con `details` que indican la línea (por ejemplo `items[1].productId`).
+- Una mesa (`dine_in`) no puede tener dos pedidos activos (`pending`, `preparing` o `ready`) a la vez: `409 TABLE_OCCUPIED`, con `details` indicando `tableLabel`. La comparación ignora mayúsculas y espacios (`"Mesa 5"` y `"mesa 5"` son la misma mesa). Garantizado también a nivel de base de datos (`orders_active_table_idx`), por si dos altas llegan al mismo tiempo. No aplica a `delivery`.
 
 **Listar:**
 
@@ -327,6 +329,7 @@ Todas van por la cola de **Delivery**; su resultado es `200` con el pedido compl
 - Al despachar, si lo hace un repartidor, la entrega queda asignada a él; si ya estaba asignada a otro, `403`. El admin solo despacha si ya hay repartidor asignado (si no, `409`).
 - `assign` recibe `{ "userId": "uuid" }`; debe ser un usuario activo con rol `delivery` del mismo restaurante (si no, `400` con `field: "userId"`).
 - Las acciones sin cuerpo no aceptan campos (`400`). Cada cambio de estado queda en el historial con `field: "delivery_status"`.
+- **Marcar fallido también cancela el pedido:** al pasar la entrega a `failed`, el pedido pasa de `status` a `cancelled` (queda también en el historial, con `field: "status"`), salvo que ya estuviera `closed` (ya cobrado), en cuyo caso solo cambia `delivery_status` y el pedido sigue `closed`.
 
 ### 6.9 Configuración del restaurante
 

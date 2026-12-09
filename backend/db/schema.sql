@@ -80,6 +80,15 @@ CREATE UNIQUE INDEX orders_idempotency_key_idx
     ON orders (restaurant_id, created_by, idempotency_key)
     WHERE idempotency_key IS NOT NULL;
 
+-- Una mesa no puede tener dos pedidos activos (pending/preparing/ready) a la
+-- vez. UPPER(BTRIM(...)) para que "Mesa 5" y "mesa 5" cuenten como la misma
+-- mesa. El backend ya valida esto con SELECT ... FOR UPDATE antes de
+-- insertar; este índice es la garantía final ante dos altas simultáneas
+-- cuando la mesa todavía no tenía ningún pedido activo que bloquear.
+CREATE UNIQUE INDEX orders_active_table_idx
+    ON orders (restaurant_id, UPPER(BTRIM(table_label)))
+    WHERE service_type = 'dine_in' AND status IN ('pending', 'preparing', 'ready');
+
 CREATE TABLE order_items (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL,
