@@ -38,9 +38,9 @@ const DOMINIO_CORREO = "mikhuna.test";
 // Usuarios de cada restaurante: 15, con los 5 roles del sistema.
 const ROLES = [
   { rol: "admin", cantidad: 1, etiqueta: "Administrador" },
-  { rol: "waiter", cantidad: 4, etiqueta: "Mesero" },
-  { rol: "kitchen", cantidad: 3, etiqueta: "Cocinero" },
-  { rol: "cashier", cantidad: 3, etiqueta: "Cajero" },
+  { rol: "mesero", cantidad: 4, etiqueta: "Mesero" },
+  { rol: "cocina", cantidad: 3, etiqueta: "Cocinero" },
+  { rol: "caja", cantidad: 3, etiqueta: "Cajero" },
   { rol: "delivery", cantidad: 4, etiqueta: "Repartidor" },
 ];
 
@@ -191,9 +191,9 @@ const usuario = (lista, rol, n = 1) => lista.find((u) => u.rol === rol && u.n ==
 function pedidosDe(i, productos, lista) {
   const modo = modoDelRestaurante(i);
   const restaurantId = uuid("restaurante", i);
-  const mesero = usuario(lista, "waiter");
-  const cocinero = usuario(lista, "kitchen");
-  const cajero = usuario(lista, "cashier");
+  const mesero = usuario(lista, "mesero");
+  const cocinero = usuario(lista, "cocina");
+  const cajero = usuario(lista, "caja");
   const repartidor = usuario(lista, "delivery");
   const hist = (orderId, field, desde, hasta, quien, minutos) => ({
     id: uuid("historial", orderId, field, hasta),

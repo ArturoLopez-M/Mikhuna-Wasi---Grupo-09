@@ -42,7 +42,7 @@ const history = /INSERT INTO order_status_history/;
 
 describe("POST /orders con Idempotency-Key", () => {
   it("un reintento con la misma clave devuelve el pedido original sin crear otro", async () => {
-    const t = setup("waiter", orderView());
+    const t = setup("mesero", orderView());
     const res = await request(t.app).post(URL).set("Idempotency-Key", KEY).send(valid);
 
     expect(res.status).toBe(201);
@@ -56,7 +56,7 @@ describe("POST /orders con Idempotency-Key", () => {
   });
 
   it("la primera vez crea el pedido y guarda la clave", async () => {
-    const t = setup("waiter", [
+    const t = setup("mesero", [
       // La clave aún no existe.
       [/SELECT count\(\*\)::int AS count/, () => [{ count: 0 }]],
       [/JOIN users u/, () => []],
@@ -77,7 +77,7 @@ describe("POST /orders con Idempotency-Key", () => {
       constraint: "orders_idempotency_key_idx",
     });
     const view = orderView();
-    const t = setup("waiter", [
+    const t = setup("mesero", [
       // 1.ª búsqueda: aún no existe; 2.ª (tras el conflicto): ya existe.
       [/SELECT count\(\*\)::int AS count/, () => [{ count: lookups > 0 ? 1 : 0 }]],
       [/JOIN users u/, (p) => (lookups++ === 0 ? [] : (view[1]![1](p) as unknown[]))],
@@ -98,7 +98,7 @@ describe("POST /orders con Idempotency-Key", () => {
     ["más de 100 caracteres", "x".repeat(101)],
     ["con espacios", "clave con espacios"],
   ])("clave %s: 400 sin tocar la base", async (_name, key) => {
-    const t = setup("waiter");
+    const t = setup("mesero");
     const res = await request(t.app).post(URL).set("Idempotency-Key", key).send(valid);
 
     expect(res.status).toBe(400);
@@ -110,7 +110,7 @@ describe("POST /orders con Idempotency-Key", () => {
 
 describe("Historial de estados (RNF12)", () => {
   it("crear un pedido registra null → pending con el usuario autenticado", async () => {
-    const t = setup("waiter", createHandlers);
+    const t = setup("mesero", createHandlers);
     await request(t.app).post(URL).send(valid);
 
     expect(t.paramsOf(history)).toEqual([RESTAURANT, ORDER, null, "pending", USER, "status"]);
@@ -118,7 +118,7 @@ describe("Historial de estados (RNF12)", () => {
   });
 
   it("una acción registra el estado anterior y el nuevo dentro de la transacción", async () => {
-    const t = setup("kitchen", [
+    const t = setup("cocina", [
       [/FOR UPDATE/, () => [{ id: ORDER, status: "pending", created_by: USER }]],
       ...orderView({ status: "preparing" }),
     ]);
@@ -130,7 +130,7 @@ describe("Historial de estados (RNF12)", () => {
   });
 
   it("el pago registra ready → closed", async () => {
-    const t = setup("cashier", [
+    const t = setup("caja", [
       [/FOR UPDATE/, () => [{ id: ORDER, status: "ready", created_by: USER }]],
       [/SELECT 1 FROM payments/, () => []],
       [/SELECT status FROM orders/, () => [{ status: "ready" }]],
@@ -146,7 +146,7 @@ describe("Historial de estados (RNF12)", () => {
   });
 
   it("si el historial falla, el cambio se revierte y el mensaje vuelve a la cola", async () => {
-    const t = setup("kitchen", [
+    const t = setup("cocina", [
       [/FOR UPDATE/, () => [{ id: ORDER, status: "pending", created_by: USER }]],
       [history, () => new Error("fallo al escribir historial")],
     ]);
@@ -163,7 +163,7 @@ describe("Historial de estados (RNF12)", () => {
 describe("Registro de accesos rechazados (RNF05)", () => {
   it("un 403 por rol se registra con usuario, restaurante, ruta y fecha", async () => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const t = setup("kitchen");
+    const t = setup("cocina");
     await request(t.app)
       .post(URL)
       .set("Authorization", "Bearer token-secreto")

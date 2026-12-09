@@ -56,7 +56,7 @@ describe("publicador de EventBridge", () => {
 });
 
 describe("eventos de una escritura de la cola", () => {
-  const identity = asRole("kitchen");
+  const identity = asRole("cocina");
   const done = (status: number, body: unknown, event?: "order.ready") => ({
     kind: "done" as const,
     requestId: "req-1",

@@ -1,5 +1,5 @@
 // Tipos del contrato (Docs/api-contract.md).
-export type Role = "admin" | "waiter" | "kitchen" | "cashier" | "delivery";
+export type Role = "admin" | "mesero" | "cocina" | "caja" | "delivery";
 export type ServiceMode = "dine_in" | "delivery" | "both";
 export type OrderStatus = "pending" | "preparing" | "ready" | "closed" | "cancelled";
 export type DeliveryStatus = "pending_dispatch" | "on_the_way" | "delivered" | "failed";

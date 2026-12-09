@@ -10,13 +10,13 @@ const valid = {
 
 describe("POST /api/v1/orders", () => {
   it("cocina no puede crear pedidos (403)", async () => {
-    const app = testApp({ db: fakeDb(), identity: asRole("kitchen") });
+    const app = testApp({ db: fakeDb(), identity: asRole("cocina") });
     const res = await request(app).post("/api/v1/orders").send(valid);
     expect(res.status).toBe(403);
   });
 
   it("rechaza unitPrice enviado por el cliente (400)", async () => {
-    const app = testApp({ db: fakeDb(), identity: asRole("waiter") });
+    const app = testApp({ db: fakeDb(), identity: asRole("mesero") });
     const res = await request(app)
       .post("/api/v1/orders")
       .send({

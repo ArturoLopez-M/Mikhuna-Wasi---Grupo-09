@@ -7,9 +7,9 @@ INSERT INTO restaurants (id, name, service_mode) VALUES
 
 INSERT INTO users (id, restaurant_id, cognito_sub, email, full_name, role) VALUES
     ('a0000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'seed-sub-admin-a',   'admin@a.test',   'Admin A',   'admin'),
-    ('a0000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'seed-sub-waiter-a',  'mesero@a.test',  'Mesero A',  'waiter'),
-    ('a0000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'seed-sub-kitchen-a', 'cocina@a.test',  'Cocina A',  'kitchen'),
-    ('a0000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', 'seed-sub-cashier-a', 'cajero@a.test',  'Cajero A',  'cashier'),
+    ('a0000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'seed-sub-mesero-a',  'mesero@a.test',  'Mesero A',  'mesero'),
+    ('a0000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'seed-sub-cocina-a', 'cocina@a.test',  'Cocina A',  'cocina'),
+    ('a0000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', 'seed-sub-caja-a', 'cajero@a.test',  'Cajero A',  'caja'),
     ('a0000000-0000-0000-0000-000000000005', '22222222-2222-2222-2222-222222222222', 'seed-sub-admin-b',   'admin@b.test',   'Admin B',   'admin'),
     ('a0000000-0000-0000-0000-000000000006', '11111111-1111-1111-1111-111111111111', 'seed-sub-delivery-a', 'reparto@a.test', 'Reparto A', 'delivery');
 

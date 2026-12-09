@@ -27,18 +27,18 @@ export function availableActions(order: Order, me: Me): OrderAction[] {
   const isAdmin = role === "admin";
   const actions: OrderAction[] = [];
 
-  if (role === "kitchen" || isAdmin) {
+  if (role === "cocina" || isAdmin) {
     if (order.status === "pending") actions.push("start-preparing");
     if (order.status === "preparing") actions.push("mark-ready");
   }
 
   if (isAdmin && ["pending", "preparing", "ready"].includes(order.status)) {
     actions.push("cancel");
-  } else if (role === "waiter" && order.status === "pending" && order.createdBy.id === userId) {
+  } else if (role === "mesero" && order.status === "pending" && order.createdBy.id === userId) {
     actions.push("cancel");
   }
 
-  if ((role === "cashier" || isAdmin) && order.status === "ready" && !order.payment) {
+  if ((role === "caja" || isAdmin) && order.status === "ready" && !order.payment) {
     actions.push("payment");
   }
 
@@ -64,9 +64,9 @@ export function availableActions(order: Order, me: Me): OrderAction[] {
 // Estados que cada rol ve por defecto en su tablero.
 export function defaultStatuses(role: Role): OrderStatus[] {
   switch (role) {
-    case "kitchen":
+    case "cocina":
       return ["pending", "preparing"];
-    case "cashier":
+    case "caja":
       return ["ready"];
     case "delivery":
       // Un delivery ya pagado (closed) puede seguir esperando al repartidor.
@@ -87,6 +87,6 @@ export type Tab = "orders" | "new-order" | "products" | "config";
 
 export function tabsFor(role: Role): Tab[] {
   if (role === "admin") return ["orders", "new-order", "products", "config"];
-  if (role === "waiter") return ["orders", "new-order"];
+  if (role === "mesero") return ["orders", "new-order"];
   return ["orders"];
 }

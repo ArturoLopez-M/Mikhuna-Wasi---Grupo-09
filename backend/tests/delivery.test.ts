@@ -44,7 +44,7 @@ const update = /UPDATE orders\s+SET delivery_status/;
 const history = /INSERT INTO order_status_history/;
 
 describe("permisos de la Lambda Delivery", () => {
-  it.each(["waiter", "kitchen", "cashier"] as const)("%s no puede despachar (403, sin tocar la base)", async (role) => {
+  it.each(["mesero", "cocina", "caja"] as const)("%s no puede despachar (403, sin tocar la base)", async (role) => {
     const t = setup(role);
     const res = await request(t.app).post(`${URL}/dispatch`);
 

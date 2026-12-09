@@ -36,20 +36,20 @@ const delivery = (status: "pending_dispatch" | "on_the_way", assignedTo: string 
 
 describe("acciones por rol (RNF09)", () => {
   it("cocina: preparar si está pendiente, marcar listo si está en preparación", () => {
-    expect(availableActions(order({ status: "pending" }), me("kitchen"))).toEqual(["start-preparing"]);
-    expect(availableActions(order({ status: "preparing" }), me("kitchen"))).toEqual(["mark-ready"]);
-    expect(availableActions(order({ status: "ready" }), me("kitchen"))).toEqual([]);
+    expect(availableActions(order({ status: "pending" }), me("cocina"))).toEqual(["start-preparing"]);
+    expect(availableActions(order({ status: "preparing" }), me("cocina"))).toEqual(["mark-ready"]);
+    expect(availableActions(order({ status: "ready" }), me("cocina"))).toEqual([]);
   });
 
   it("mesero: solo cancela sus propios pedidos pendientes", () => {
-    expect(availableActions(order(), me("waiter", "u1"))).toEqual(["cancel"]);
-    expect(availableActions(order(), me("waiter", "otro"))).toEqual([]);
-    expect(availableActions(order({ status: "preparing" }), me("waiter", "u1"))).toEqual([]);
+    expect(availableActions(order(), me("mesero", "u1"))).toEqual(["cancel"]);
+    expect(availableActions(order(), me("mesero", "otro"))).toEqual([]);
+    expect(availableActions(order({ status: "preparing" }), me("mesero", "u1"))).toEqual([]);
   });
 
   it("cajero: cobra solo pedidos listos y sin pago", () => {
-    expect(availableActions(order({ status: "ready" }), me("cashier"))).toEqual(["payment"]);
-    expect(availableActions(order({ status: "preparing" }), me("cashier"))).toEqual([]);
+    expect(availableActions(order({ status: "ready" }), me("caja"))).toEqual(["payment"]);
+    expect(availableActions(order({ status: "preparing" }), me("caja"))).toEqual([]);
   });
 
   it("repartidor: despacha si está libre o es suya, y entrega solo las suyas", () => {
@@ -69,15 +69,15 @@ describe("acciones por rol (RNF09)", () => {
   it("el repartidor solo ve deliveries sin terminar", () => {
     expect(visibleFor(order(), me("delivery"))).toBe(false);
     expect(visibleFor(delivery("on_the_way", "u1"), me("delivery"))).toBe(true);
-    expect(visibleFor(order(), me("kitchen"))).toBe(true);
+    expect(visibleFor(order(), me("cocina"))).toBe(true);
   });
 
   it("cada rol ve sus estados y sus pestañas", () => {
-    expect(defaultStatuses("kitchen")).toEqual(["pending", "preparing"]);
-    expect(defaultStatuses("cashier")).toEqual(["ready"]);
+    expect(defaultStatuses("cocina")).toEqual(["pending", "preparing"]);
+    expect(defaultStatuses("caja")).toEqual(["ready"]);
     expect(tabsFor("admin")).toEqual(["orders", "new-order", "products", "config"]);
-    expect(tabsFor("waiter")).toEqual(["orders", "new-order"]);
-    expect(tabsFor("kitchen")).toEqual(["orders"]);
+    expect(tabsFor("mesero")).toEqual(["orders", "new-order"]);
+    expect(tabsFor("cocina")).toEqual(["orders"]);
   });
 });
 

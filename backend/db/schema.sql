@@ -17,7 +17,7 @@ CREATE TABLE users (
     cognito_sub   TEXT NOT NULL UNIQUE,
     email         TEXT NOT NULL,
     full_name     TEXT NOT NULL CHECK (btrim(full_name) <> ''),
-    role          TEXT NOT NULL CHECK (role IN ('admin', 'waiter', 'kitchen', 'cashier', 'delivery')),
+    role          TEXT NOT NULL CHECK (role IN ('admin', 'mesero', 'cocina', 'caja', 'delivery')),
     is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- Necesaria para claves foraneas compuestas (restaurant_id, user_id).

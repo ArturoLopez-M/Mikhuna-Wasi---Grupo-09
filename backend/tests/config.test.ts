@@ -30,7 +30,7 @@ const CONFIG = "/api/v1/restaurant/config";
 
 describe("GET /api/v1/me", () => {
   it("devuelve el perfil con su restaurante y la modalidad, sin cognitoSub", async () => {
-    const t = setup("waiter", [
+    const t = setup("mesero", [
       [
         /FROM users u/,
         () => [
@@ -38,7 +38,7 @@ describe("GET /api/v1/me", () => {
             id: USER,
             full_name: "Ana Pérez",
             email: "ana@ejemplo.com",
-            role: "waiter",
+            role: "mesero",
             restaurant_id: RESTAURANT,
             restaurant_name: "Mikhuna Central",
             service_mode: "both",
@@ -53,7 +53,7 @@ describe("GET /api/v1/me", () => {
       id: USER,
       fullName: "Ana Pérez",
       email: "ana@ejemplo.com",
-      role: "waiter",
+      role: "mesero",
       restaurant: { id: RESTAURANT, name: "Mikhuna Central", serviceMode: "both" },
     });
     expect(t.paramsOf(/FROM users u/)).toEqual([RESTAURANT, USER]);
@@ -63,7 +63,7 @@ describe("GET /api/v1/me", () => {
 
 describe("modalidad del restaurante (RNF08)", () => {
   it("GET la lee de la base y la guarda en caché", async () => {
-    const t = setup("kitchen", [[/SELECT service_mode/, () => [{ service_mode: "dine_in" }]]]);
+    const t = setup("cocina", [[/SELECT service_mode/, () => [{ service_mode: "dine_in" }]]]);
     const res = await request(t.app).get(CONFIG);
 
     expect(res.body).toEqual({ serviceMode: "dine_in" });
@@ -73,7 +73,7 @@ describe("modalidad del restaurante (RNF08)", () => {
   it("GET desde la caché no va a la base", async () => {
     const c = fakeCache();
     c.values.set(`config:${RESTAURANT}`, '{"serviceMode":"delivery"}');
-    const t = setup("kitchen", [], c);
+    const t = setup("cocina", [], c);
     const res = await request(t.app).get(CONFIG);
 
     expect(res.body).toEqual({ serviceMode: "delivery" });
@@ -154,7 +154,7 @@ describe("modalidad del restaurante (RNF08)", () => {
     expect(c.values.get(`config:${RESTAURANT}`)).toBe('{"serviceMode":"both"}');
   });
 
-  it.each(["waiter", "kitchen", "cashier", "delivery"] as const)("%s no puede cambiarla (403)", async (role) => {
+  it.each(["mesero", "cocina", "caja", "delivery"] as const)("%s no puede cambiarla (403)", async (role) => {
     quiet();
     const t = setup(role);
     const res = await request(t.app).patch(CONFIG).send({ serviceMode: "delivery" });
@@ -197,7 +197,7 @@ describe("crear pedido según la modalidad", () => {
 
   function create(handlers: Handler[]) {
     const fake = scriptedDb([...handlers, ...createDefaults]);
-    return { ...fake, app: testApp({ db: fake.db, identity: asRole("waiter") }) };
+    return { ...fake, app: testApp({ db: fake.db, identity: asRole("mesero") }) };
   }
 
   it("un delivery guarda la dirección y registra los dos estados iniciales", async () => {
