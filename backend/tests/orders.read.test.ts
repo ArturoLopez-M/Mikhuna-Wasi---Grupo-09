@@ -17,7 +17,7 @@ const MAIN_QUERY = /JOIN users u/;
 
 function setup(handlers: Handler[] = orderView()) {
   const fake = scriptedDb(handlers);
-  const app = testApp({ db: fake.db, identity: asRole("kitchen") });
+  const app = testApp({ db: fake.db, identity: asRole("cocina") });
   return { ...fake, app };
 }
 

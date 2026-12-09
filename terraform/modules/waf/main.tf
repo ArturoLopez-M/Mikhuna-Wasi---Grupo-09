@@ -12,8 +12,9 @@ locals {
 resource "aws_wafv2_web_acl" "this" {
   #checkov:skip=CKV_AWS_192:Falso positivo: AWSManagedRulesKnownBadInputsRuleSet (protección Log4j) está incluido en el bloque dynamic de grupos administrados
 
+  # WAF solo acepta letras sin tilde en description (patrón [\w+=:#@/\-,.\s]).
   name        = "${var.prefijo}-waf"
-  description = "Protege la distribución de CloudFront de ${var.prefijo}"
+  description = "Protege el CloudFront de ${var.prefijo}"
   scope       = "CLOUDFRONT"
 
   default_action {

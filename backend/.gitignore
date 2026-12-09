@@ -20,3 +20,6 @@ Thumbs.db
 
 # Contraseñas de los usuarios de prueba de Cognito (solo locales)
 scripts/.credenciales-prueba.*
+
+# Contraseñas fijas de los usuarios de prueba, por rol (solo locales; el repositorio es público)
+scripts/.contrasenas-fijas.json

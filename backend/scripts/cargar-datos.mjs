@@ -20,10 +20,12 @@
 // (400) y 2 pedidos por restaurante (40) con sus ítems, pagos e historial. Los
 // identificadores son deterministas, así que repetir la carga no duplica nada.
 // Los usuarios de Cognito (uno por rol en los 2 primeros restaurantes) quedan con una
-// contraseña aleatoria que se guarda solo en un archivo local ignorado por Git.
+// contraseña fija por rol, permanente, que se lee de scripts/.contrasenas-fijas.json
+// (copia scripts/contrasenas-fijas.ejemplo.json). Ese archivo y el de credenciales que
+// el script escribe son locales e ignorados por Git.
 
 import { execFileSync } from "node:child_process";
-import { createHash, randomInt } from "node:crypto";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -38,9 +40,9 @@ const DOMINIO_CORREO = "mikhuna.test";
 // Usuarios de cada restaurante: 15, con los 5 roles del sistema.
 const ROLES = [
   { rol: "admin", cantidad: 1, etiqueta: "Administrador" },
-  { rol: "waiter", cantidad: 4, etiqueta: "Mesero" },
-  { rol: "kitchen", cantidad: 3, etiqueta: "Cocinero" },
-  { rol: "cashier", cantidad: 3, etiqueta: "Cajero" },
+  { rol: "mesero", cantidad: 4, etiqueta: "Mesero" },
+  { rol: "cocina", cantidad: 3, etiqueta: "Cocinero" },
+  { rol: "caja", cantidad: 3, etiqueta: "Cajero" },
   { rol: "delivery", cantidad: 4, etiqueta: "Repartidor" },
 ];
 
@@ -129,7 +131,7 @@ export function dividirSentencias(sql) {
   const sentencias = [];
   let actual = [];
   let dentroDeDolares = false;
-  for (const linea of sql.replace(/^﻿/, "").split(/\r?\n/)) {
+  for (const linea of sql.replace(/^FEFF/, "").split(/\r?\n/)) {
     const sinComentario = linea.replace(/--.*$/, "");
     if (!sinComentario.trim() && !actual.length) continue;
     actual.push(sinComentario);
@@ -191,9 +193,9 @@ const usuario = (lista, rol, n = 1) => lista.find((u) => u.rol === rol && u.n ==
 function pedidosDe(i, productos, lista) {
   const modo = modoDelRestaurante(i);
   const restaurantId = uuid("restaurante", i);
-  const mesero = usuario(lista, "waiter");
-  const cocinero = usuario(lista, "kitchen");
-  const cajero = usuario(lista, "cashier");
+  const mesero = usuario(lista, "mesero");
+  const cocinero = usuario(lista, "cocina");
+  const cajero = usuario(lista, "caja");
   const repartidor = usuario(lista, "delivery");
   const hist = (orderId, field, desde, hasta, quien, minutos) => ({
     id: uuid("historial", orderId, field, hasta),
@@ -310,16 +312,34 @@ export function construirDatos(subsReales = new Map()) {
 
 // ---------- Cognito ----------
 
-function contrasenaAleatoria() {
-  const grupos = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "!#$%&*+-=?"];
-  const caracteres = grupos.map((g) => g[randomInt(g.length)]);
-  const todo = grupos.join("");
-  while (caracteres.length < 20) caracteres.push(todo[randomInt(todo.length)]);
-  for (let i = caracteres.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [caracteres[i], caracteres[j]] = [caracteres[j], caracteres[i]];
+// Las contraseñas de los usuarios de prueba son fijas por rol y viven solo en un archivo
+// local que Git ignora: el repositorio es público y no deben quedar en su historial.
+const ARCHIVO_CONTRASENAS = join(aqui, ".contrasenas-fijas.json");
+
+// Política por defecto de Cognito: 8 caracteres o más, con mayúscula, minúscula, número y símbolo.
+const cumplePolitica = (c) =>
+  c.length >= 8 && /[A-Z]/.test(c) && /[a-z]/.test(c) && /[0-9]/.test(c) && /[^A-Za-z0-9]/.test(c);
+
+function leerContrasenasFijas() {
+  if (!existsSync(ARCHIVO_CONTRASENAS)) {
+    throw new Error(
+      `Falta ${ARCHIVO_CONTRASENAS}. Copia scripts/contrasenas-fijas.ejemplo.json con ese nombre y escribe una contraseña por rol; Git lo ignora.`,
+    );
   }
-  return caracteres.join("");
+  let datos;
+  try {
+    datos = JSON.parse(readFileSync(ARCHIVO_CONTRASENAS, "utf8").replace(/^﻿/, ""));
+  } catch {
+    throw new Error(`${ARCHIVO_CONTRASENAS} no es un JSON válido`);
+  }
+  for (const { rol } of ROLES) {
+    if (typeof datos[rol] !== "string" || datos[rol].startsWith("CAMBIAR") || !cumplePolitica(datos[rol])) {
+      throw new Error(
+        `En ${ARCHIVO_CONTRASENAS} falta la contraseña del rol ${rol}, sigue siendo la del ejemplo o no cumple la política de Cognito (8 o más caracteres, con mayúscula, minúscula, número y símbolo)`,
+      );
+    }
+  }
+  return datos;
 }
 
 function subDe(atributos) {
@@ -336,6 +356,9 @@ function prepararUsuariosDeCognito(opciones, ambiente) {
       ? reales.map((u) => [u.email, `dry-run-sub-${u.rol}-r${pad(u.restaurante)}`])
       : []);
   }
+
+  // Se leen antes de llamar a AWS: si falta el archivo, no se hace nada a medias.
+  const contrasenas = leerContrasenasFijas();
 
   const { region } = opciones;
   const nombrePool = `mikhuna-${ambiente}`;
@@ -356,11 +379,6 @@ function prepararUsuariosDeCognito(opciones, ambiente) {
         "--message-action", "SUPPRESS",
       ]);
       sub = subDe(creado.User.Attributes);
-      const contrasena = contrasenaAleatoria();
-      aws(region, ["cognito-idp", "admin-set-user-password"], {
-        UserPoolId: pool.Id, Username: u.email, Password: contrasena, Permanent: true,
-      });
-      guardadas[u.email] = { rol: u.rol, restaurante: `Restaurante ${pad(u.restaurante)}`, contrasena };
       console.log(`  Cognito: creado ${u.email}`);
     } catch (e) {
       if (!/UsernameExistsException/.test(String(e.stderr ?? e.message))) {
@@ -370,6 +388,11 @@ function prepararUsuariosDeCognito(opciones, ambiente) {
       sub = subDe(existente.UserAttributes);
       console.log(`  Cognito: ya existía ${u.email}, se reutiliza`);
     }
+    // La contraseña es siempre la fija del rol, permanente y también si el usuario ya existía.
+    aws(region, ["cognito-idp", "admin-set-user-password"], {
+      UserPoolId: pool.Id, Username: u.email, Password: contrasenas[u.rol], Permanent: true,
+    });
+    guardadas[u.email] = { rol: u.rol, restaurante: `Restaurante ${pad(u.restaurante)}`, contrasena: contrasenas[u.rol] };
     aws(region, [
       "cognito-idp", "admin-add-user-to-group", "--user-pool-id", pool.Id, "--username", u.email, "--group-name", u.rol,
     ]);

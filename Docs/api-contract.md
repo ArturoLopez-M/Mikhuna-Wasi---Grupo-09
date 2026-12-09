@@ -69,20 +69,21 @@ Formato único:
 | 409 | `PRODUCT_LIMIT_REACHED` | Se alcanzó el tope de 200 productos |
 | 409 | `SERVICE_MODE_NOT_ALLOWED` | El restaurante no atiende ese tipo de pedido (por ejemplo, delivery en un restaurante solo en local) |
 | 409 | `INVALID_DELIVERY_STATUS` | El pedido no es de delivery o la entrega no está en un estado válido para la acción |
+| 409 | `TABLE_OCCUPIED` | La mesa ya tiene un pedido activo (`pending`, `preparing` o `ready`) |
 | 500 | `INTERNAL_ERROR` | Error inesperado. No filtra información interna; el detalle va solo al log, sin tokens ni datos sensibles |
 
 ## 4. Roles y permisos
 
-Roles: `admin`, `waiter`, `kitchen`, `cashier`, `delivery` (repartidor). El admin puede hacer todo lo operativo. Todos ven todos los pedidos del restaurante. Cada acción se autoriza por separado en el backend; el `role` que recibe el frontend sirve para mostrar pantallas, nunca como control de seguridad.
+Roles: `admin`, `mesero`, `cocina`, `caja`, `delivery` (repartidor). El admin puede hacer todo lo operativo. Todos ven todos los pedidos del restaurante. Cada acción se autoriza por separado en el backend; el `role` que recibe el frontend sirve para mostrar pantallas, nunca como control de seguridad.
 
 | Acción | Roles |
 |---|---|
 | `GET /api/v1/me`, ver productos, ver pedidos | todos |
 | Crear y editar productos | admin |
-| Registrar pedido | admin, waiter |
-| `start-preparing`, `mark-ready` | kitchen, admin |
-| `cancel` | waiter (solo sus propios pedidos en `pending`), admin (`pending`, `preparing`, `ready`) |
-| `payment` (pagar y cerrar) | cashier, admin |
+| Registrar pedido | admin, mesero |
+| `start-preparing`, `mark-ready` | cocina, admin |
+| `cancel` | mesero (solo sus propios pedidos en `pending`), admin (`pending`, `preparing`, `ready`) |
+| `payment` (pagar y cerrar) | caja, admin |
 | `dispatch`, `deliver`, `delivery-failed` | delivery (solo sus entregas), admin |
 | `assign` (asignar repartidor) | admin |
 | Ver la modalidad del restaurante | todos |
@@ -115,7 +116,7 @@ No hay endpoint de salud: no forma parte del diagrama. La salud del sistema se o
   "id": "uuid",
   "fullName": "Ana Pérez",
   "email": "ana@ejemplo.com",
-  "role": "waiter",
+  "role": "mesero",
   "restaurant": { "id": "uuid", "name": "Mikhuna Central", "serviceMode": "both" }
 }
 ```
@@ -193,7 +194,7 @@ Pedido completo (misma forma en creación, detalle, lista y acciones):
 
 | Método | Ruta | Quién | Éxito |
 |---|---|---|---|
-| `POST` | `/api/v1/orders` | admin, waiter | 201 |
+| `POST` | `/api/v1/orders` | admin, mesero | 201 |
 | `GET` | `/api/v1/orders` | todos | 200 |
 | `GET` | `/api/v1/orders/{id}` | todos | 200 |
 
@@ -211,6 +212,7 @@ Pedido completo (misma forma en creación, detalle, lista y acciones):
 - Cabecera opcional `Idempotency-Key` (RNF01/RNF02): de 1 a 100 caracteres ASCII visibles; se recomienda un UUID que el frontend genera **una vez por pedido** y reutiliza en cada reintento. Si el mismo usuario ya creó un pedido con esa clave, se devuelve ese pedido con `201` y la cabecera `Idempotent-Replayed: true`, sin crear otro (también ante dos reintentos simultáneos). Sin cabecera, se usa el `requestId` de API Gateway como clave, así una reentrega de SQS tampoco duplica el pedido. La clave es única por usuario y restaurante. Una clave inválida da `400 VALIDATION_ERROR` con `field: "Idempotency-Key"`. El cuerpo del reintento no se compara con el original: reutilizar una clave para otro pedido devuelve el pedido anterior.
 - `productId` inexistente o de otro restaurante: `400`, con el mismo mensaje en ambos casos.
 - Producto no disponible: `409 PRODUCT_UNAVAILABLE`, con `details` que indican la línea (por ejemplo `items[1].productId`).
+- Una mesa (`dine_in`) no puede tener dos pedidos activos (`pending`, `preparing` o `ready`) a la vez: `409 TABLE_OCCUPIED`, con `details` indicando `tableLabel`. La comparación ignora mayúsculas y espacios (`"Mesa 5"` y `"mesa 5"` son la misma mesa). Garantizado también a nivel de base de datos (`orders_active_table_idx`), por si dos altas llegan al mismo tiempo. No aplica a `delivery`.
 
 **Listar:**
 
@@ -239,10 +241,10 @@ Todas son `POST`, no llevan cuerpo (salvo `payment`), su resultado es `200` con 
 
 | Acción | Ruta | Quién | Estado requerido | Resultado |
 |---|---|---|---|---|
-| Empezar a preparar | `/api/v1/orders/{id}/start-preparing` | kitchen, admin | `pending` | `preparing` |
-| Marcar listo | `/api/v1/orders/{id}/mark-ready` | kitchen, admin | `preparing` | `ready` |
-| Cancelar | `/api/v1/orders/{id}/cancel` | waiter (propios, `pending`), admin | `pending`, `preparing`, `ready` | `cancelled` |
-| Pagar y cerrar | `/api/v1/orders/{id}/payment` | cashier, admin | `ready` | `closed` |
+| Empezar a preparar | `/api/v1/orders/{id}/start-preparing` | cocina, admin | `pending` | `preparing` |
+| Marcar listo | `/api/v1/orders/{id}/mark-ready` | cocina, admin | `preparing` | `ready` |
+| Cancelar | `/api/v1/orders/{id}/cancel` | mesero (propios, `pending`), admin | `pending`, `preparing`, `ready` | `cancelled` |
+| Pagar y cerrar | `/api/v1/orders/{id}/payment` | caja, admin | `ready` | `closed` |
 
 **Orden de verificación** en todas las acciones: (1) rol de la ruta, `403`; (2) el pedido existe en el restaurante del usuario, `404`; (3) regla de propiedad si aplica, `403`; (4) estado, `409 INVALID_ORDER_STATUS`. En `payment` el orden cambia: (4) pago existente, `409 ORDER_ALREADY_PAID`; (5) estado, `409 INVALID_ORDER_STATUS`; (6) monto, `409 PAYMENT_AMOUNT_MISMATCH`.
 
@@ -327,6 +329,7 @@ Todas van por la cola de **Delivery**; su resultado es `200` con el pedido compl
 - Al despachar, si lo hace un repartidor, la entrega queda asignada a él; si ya estaba asignada a otro, `403`. El admin solo despacha si ya hay repartidor asignado (si no, `409`).
 - `assign` recibe `{ "userId": "uuid" }`; debe ser un usuario activo con rol `delivery` del mismo restaurante (si no, `400` con `field: "userId"`).
 - Las acciones sin cuerpo no aceptan campos (`400`). Cada cambio de estado queda en el historial con `field: "delivery_status"`.
+- **Marcar fallido también cancela el pedido:** al pasar la entrega a `failed`, el pedido pasa de `status` a `cancelled` (queda también en el historial, con `field: "status"`), salvo que ya estuviera `closed` (ya cobrado), en cuyo caso solo cambia `delivery_status` y el pedido sigue `closed`.
 
 ### 6.9 Configuración del restaurante
 

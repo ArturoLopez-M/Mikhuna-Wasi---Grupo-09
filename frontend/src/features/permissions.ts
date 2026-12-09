@@ -27,18 +27,18 @@ export function availableActions(order: Order, me: Me): OrderAction[] {
   const isAdmin = role === "admin";
   const actions: OrderAction[] = [];
 
-  if (role === "kitchen" || isAdmin) {
+  if (role === "cocina" || isAdmin) {
     if (order.status === "pending") actions.push("start-preparing");
     if (order.status === "preparing") actions.push("mark-ready");
   }
 
   if (isAdmin && ["pending", "preparing", "ready"].includes(order.status)) {
     actions.push("cancel");
-  } else if (role === "waiter" && order.status === "pending" && order.createdBy.id === userId) {
+  } else if (role === "mesero" && order.status === "pending" && order.createdBy.id === userId) {
     actions.push("cancel");
   }
 
-  if ((role === "cashier" || isAdmin) && order.status === "ready" && !order.payment) {
+  if ((role === "caja" || isAdmin) && order.status === "ready" && !order.payment) {
     actions.push("payment");
   }
 
@@ -64,29 +64,39 @@ export function availableActions(order: Order, me: Me): OrderAction[] {
 // Estados que cada rol ve por defecto en su tablero.
 export function defaultStatuses(role: Role): OrderStatus[] {
   switch (role) {
-    case "kitchen":
+    case "cocina":
       return ["pending", "preparing"];
-    case "cashier":
-      return ["ready"];
+    case "caja":
+      // También ve lo ya cobrado (closed) y lo cancelado (ve todos los
+      // pedidos, no solo los de delivery), para resolver reclamos o dudas.
+      return ["ready", "closed", "cancelled"];
     case "delivery":
       // Un delivery ya pagado (closed) puede seguir esperando al repartidor.
-      return ["ready", "closed"];
+      // También ve lo cancelado: igual que con los demás estados, visibleFor()
+      // solo filtra por "es un pedido de delivery", no por repartidor asignado
+      // (ver su comentario), así que ve lo cancelado de cualquier repartidor.
+      return ["ready", "closed", "cancelled"];
+    case "admin":
+      // El gerente supervisa todo el flujo, incluido lo ya cerrado y lo cancelado.
+      return ["pending", "preparing", "ready", "closed", "cancelled"];
     default:
+      // El mesero no necesita ver lo ya cerrado.
       return ["pending", "preparing", "ready"];
   }
 }
 
-// El repartidor solo ve deliveries que todavía no terminaron.
+// El repartidor ve todos los pedidos de delivery, en cualquier estado de la
+// entrega; solo las acciones (despachar/entregar) quedan restringidas al
+// repartidor asignado, no la visibilidad.
 export function visibleFor(order: Order, me: Me): boolean {
   if (me.role !== "delivery") return true;
-  const d = order.delivery;
-  return Boolean(d && (d.status === "pending_dispatch" || d.status === "on_the_way"));
+  return Boolean(order.delivery);
 }
 
 export type Tab = "orders" | "new-order" | "products" | "config";
 
 export function tabsFor(role: Role): Tab[] {
   if (role === "admin") return ["orders", "new-order", "products", "config"];
-  if (role === "waiter") return ["orders", "new-order"];
+  if (role === "mesero") return ["orders", "new-order"];
   return ["orders"];
 }

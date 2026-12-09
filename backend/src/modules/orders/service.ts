@@ -77,6 +77,15 @@ function isIdempotencyConflict(err: unknown): boolean {
   return e.code === "23505" && e.constraint === "orders_idempotency_key_idx";
 }
 
+// Última línea de defensa contra dos pedidos activos en la misma mesa: si el
+// SELECT ... FOR UPDATE no alcanzó a bloquear nada (la mesa no tenía ningún
+// pedido activo todavía) y dos creaciones simultáneas pasan la validación a
+// la vez, el índice único parcial de la base rechaza la segunda.
+function isTableOccupiedConflict(err: unknown): boolean {
+  const e = err as { code?: string; constraint?: string };
+  return e.code === "23505" && e.constraint === "orders_active_table_idx";
+}
+
 // RNF01/RNF02: con Idempotency-Key, un reintento (por ejemplo tras perder la
 // conexión) devuelve el pedido original en vez de crear otro. `replayed`
 // indica si la respuesta corresponde a un pedido ya existente.
@@ -101,6 +110,11 @@ export async function createOrder(
       const existing = await findByIdempotencyKey(db, identity, idempotencyKey);
       if (existing) return { order: existing, replayed: true };
     }
+    if (isTableOccupiedConflict(err)) {
+      throw new HttpError(409, "TABLE_OCCUPIED", "Esa mesa ya tiene un pedido activo", [
+        { field: "tableLabel", message: "La mesa ya tiene un pedido activo" },
+      ]);
+    }
     throw err;
   }
 }
@@ -116,6 +130,30 @@ async function insertOrder(
   return db.transaction(async (tx) => {
     // 0. La modalidad del restaurante permite este tipo de pedido.
     await checkServiceMode(tx, restaurantId, input.serviceType);
+
+    // 0.5. Una mesa no puede tener dos pedidos activos a la vez (pending,
+    // preparing o ready). La comparación ignora mayúsculas/espacios ("Mesa 5"
+    // y "mesa 5" son la misma mesa). FOR UPDATE: cierra el caso común de dos
+    // creaciones simultáneas para la misma mesa ya con un pedido activo; el
+    // índice único parcial orders_active_table_idx (schema.sql) cierra el
+    // resto (mesa sin ningún pedido activo todavía) a nivel de base de datos.
+    if (input.serviceType === "dine_in") {
+      const { rows: active } = await tx.query(
+        `SELECT 1 FROM orders
+          WHERE restaurant_id = $1 AND UPPER(BTRIM(table_label)) = UPPER(BTRIM($2))
+            AND status IN ('pending', 'preparing', 'ready')
+          FOR UPDATE`,
+        [restaurantId, input.tableLabel],
+      );
+      if (active.length > 0) {
+        throw new HttpError(
+          409,
+          "TABLE_OCCUPIED",
+          "Esa mesa ya tiene un pedido activo",
+          [{ field: "tableLabel", message: "La mesa ya tiene un pedido activo" }],
+        );
+      }
+    }
 
     // 1. Productos de ESTE restaurante. Uno de otro restaurante no aparece.
     // FOR SHARE: la disponibilidad no puede cambiar a mitad de la operación

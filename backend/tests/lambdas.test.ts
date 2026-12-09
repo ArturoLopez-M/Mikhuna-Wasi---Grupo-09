@@ -11,7 +11,7 @@ import { routes as pedidosRoutes } from "../src/lambdas/pedidos/index";
 import { asRole } from "./helpers/auth";
 import { ORDER, scriptedDb } from "./helpers/scriptedDb";
 
-const resolve: ResolveIdentity = async () => asRole("kitchen");
+const resolve: ResolveIdentity = async () => asRole("cocina");
 
 const message = (over: Record<string, unknown> = {}) =>
   JSON.stringify({

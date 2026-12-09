@@ -138,4 +138,6 @@ export const createDefaults: Handler[] = [
   [/SELECT count\(\*\)::int AS count/, () => [{ count: 0 }]],
   [/JOIN users u/, () => []],
   [/SELECT service_mode FROM restaurants/, () => [{ service_mode: "both" }]],
+  // Por defecto la mesa está libre (sin pedido activo).
+  [/BTRIM\(table_label\)/, () => []],
 ];
