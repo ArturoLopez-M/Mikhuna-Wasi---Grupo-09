@@ -67,11 +67,16 @@ export function defaultStatuses(role: Role): OrderStatus[] {
     case "cocina":
       return ["pending", "preparing"];
     case "caja":
-      return ["ready"];
+      // También ve lo ya cobrado (closed), para resolver reclamos o dudas.
+      return ["ready", "closed"];
     case "delivery":
       // Un delivery ya pagado (closed) puede seguir esperando al repartidor.
       return ["ready", "closed"];
+    case "admin":
+      // El gerente supervisa todo el flujo, incluido lo ya cerrado.
+      return ["pending", "preparing", "ready", "closed"];
     default:
+      // El mesero no necesita ver lo ya cerrado.
       return ["pending", "preparing", "ready"];
   }
 }
