@@ -153,7 +153,8 @@ label.inline, .inline { display: flex; gap: 0.5rem; align-items: center; font-we
 .grid { display: grid; gap: 0.75rem; }
 
 .order { border-left: 4px solid var(--border); }
-.order header, .order footer { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+.order header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+.order footer { display: grid; gap: 0.45rem; }
 .order .order-number { font-weight: 800; font-size: 1.05rem; }
 .order .order-tag { font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
 .order .items { list-style: none; padding: 0; margin: 0.6rem 0; border-top: 1px solid #f0ece6; }
