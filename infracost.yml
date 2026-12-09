@@ -1,0 +1,16 @@
+# Proyectos que estima Infracost: un mismo código Terraform con los tfvars de cada
+# ambiente. Las rutas de terraform_var_files son relativas a path.
+version: 0.1
+projects:
+  - path: terraform
+    name: dev
+    terraform_var_files:
+      - environments/dev.tfvars
+  - path: terraform
+    name: qa
+    terraform_var_files:
+      - environments/qa.tfvars
+  - path: terraform
+    name: prod
+    terraform_var_files:
+      - environments/prod.tfvars

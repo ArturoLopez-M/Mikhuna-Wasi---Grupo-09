@@ -1,0 +1,46 @@
+name: Costo estimado
+
+on:
+  pull_request:
+    branches:
+      - development
+      - qa
+      - main
+    paths:
+      - terraform/**
+      - infracost.yml
+
+# Sin id-token: Infracost no se conecta a AWS.
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  costo:
+    # Solo corre para los colaboradores autorizados.
+    if: github.actor == 'ArturoLopez-M' || github.actor == 'Alcaprez'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Instalar Infracost
+        uses: infracost/actions/setup@v3
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+
+      # No se empaquetan las Lambdas: Infracost lee el HCL sin ejecutar los data
+      # "archive_file", así que no necesita backend/dist.
+      - name: Estimar el costo mensual
+        run: infracost breakdown --config-file=infracost.yml --format=json --out-file=/tmp/infracost.json
+
+      # Un solo comentario por pull request, que se actualiza en cada push.
+      - name: Comentar el costo en el pull request
+        run: |
+          infracost comment github \
+            --path=/tmp/infracost.json \
+            --repo="$GITHUB_REPOSITORY" \
+            --github-token=${{ github.token }} \
+            --pull-request=${{ github.event.pull_request.number }} \
+            --behavior=update
