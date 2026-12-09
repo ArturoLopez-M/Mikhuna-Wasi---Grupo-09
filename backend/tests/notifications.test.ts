@@ -50,7 +50,7 @@ describe("Lambda de Notificaciones", () => {
   it.each<[string, Role[]]>([
     ["order.created", ["cocina"]],
     ["order.preparing", ["mesero"]],
-    ["order.ready", ["mesero"]],
+    ["order.ready", ["mesero", "caja"]],
     ["order.paid", ["mesero", "caja"]],
     ["order.cancelled", ["cocina", "mesero", "caja"]],
     ["delivery.updated", ["delivery"]],
