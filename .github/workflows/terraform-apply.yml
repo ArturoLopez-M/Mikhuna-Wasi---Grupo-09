@@ -23,3 +23,111 @@ jobs:
     with:
       ambiente: ${{ inputs.ambiente }}
       accion: apply
+
+  # Solo corre si el apply terminó bien: carga los datos de prueba y publica la web.
+  publicar:
+    needs: apply
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: publicar-${{ inputs.ambiente }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-2' }}
+
+      # Sin el wrapper, terraform output -json imprime solo el JSON.
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        working-directory: terraform
+        run: terraform init -input=false -backend-config=backends/${{ inputs.ambiente }}.hcl
+
+      # Los valores salen de los outputs reales del ambiente. La API se llama por el dominio
+      # de CloudFront (mismo origen), porque la API REST no tiene CORS.
+      - name: Generar el .env.production del frontend
+        working-directory: terraform
+        env:
+          REGION: ${{ vars.AWS_REGION || 'us-east-2' }}
+        run: |
+          terraform output -json > "$RUNNER_TEMP/outputs.json"
+          dominio=$(jq -er '.cloudfront_dominio.value' "$RUNNER_TEMP/outputs.json")
+          {
+            echo "VITE_API_URL=https://${dominio}"
+            echo "VITE_WS_URL=$(jq -er '.frontend_ws_url.value' "$RUNNER_TEMP/outputs.json")"
+            echo "VITE_COGNITO_REGION=${REGION}"
+            echo "VITE_COGNITO_CLIENT_ID=$(jq -er '.cognito_client_id.value' "$RUNNER_TEMP/outputs.json")"
+          } > ../frontend/.env.production
+          {
+            echo "WEB_DOMINIO=${dominio}"
+            echo "WEB_BUCKET=$(jq -er '.web_bucket.value' "$RUNNER_TEMP/outputs.json")"
+            echo "WEB_DISTRIBUCION=$(jq -er '.cloudfront_distribucion_id.value' "$RUNNER_TEMP/outputs.json")"
+          } >> "$GITHUB_ENV"
+
+      # En prod no se cargan datos de prueba: el script lo rechaza sin --permitir-prod y sus
+      # usuarios tienen contraseñas conocidas.
+      - name: Cargar los datos de prueba
+        if: inputs.ambiente != 'prod'
+        working-directory: backend
+        env:
+          CONTRASENAS_FIJAS: ${{ secrets.MIKHUNA_CONTRASENAS_FIJAS }}
+          AWS_CLI_FILE_ENCODING: UTF-8
+        run: |
+          if [ -z "$CONTRASENAS_FIJAS" ]; then
+            echo "::error::Falta el secret MIKHUNA_CONTRASENAS_FIJAS"
+            exit 1
+          fi
+          if ! printf '%s' "$CONTRASENAS_FIJAS" | jq -e . > /dev/null 2>&1; then
+            echo "::error::MIKHUNA_CONTRASENAS_FIJAS no es un JSON válido"
+            exit 1
+          fi
+          npm ci
+          (umask 077 && printf '%s' "$CONTRASENAS_FIJAS" > scripts/.contrasenas-fijas.json)
+          node scripts/cargar-datos.mjs todo --ambiente ${{ inputs.ambiente }}
+
+      - name: Compilar el frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publicar la web en S3 e invalidar CloudFront
+        run: |
+          aws s3 sync frontend/dist "s3://${WEB_BUCKET}" --delete
+          aws cloudfront create-invalidation --distribution-id "${WEB_DISTRIBUCION}" --paths "/*"
+
+      # Las contraseñas no deben quedar en el runner, pase lo que pase.
+      - name: Borrar las contraseñas del runner
+        if: always()
+        run: rm -f backend/scripts/.contrasenas-fijas.json backend/scripts/.credenciales-prueba.*.json
+
+      - name: Mostrar la URL de la web
+        run: |
+          {
+            echo "### Despliegue de ${{ inputs.ambiente }} completado"
+            echo ""
+            echo "Web: https://${WEB_DOMINIO}"
+          } >> "$GITHUB_STEP_SUMMARY"
