@@ -76,11 +76,12 @@ export function defaultStatuses(role: Role): OrderStatus[] {
   }
 }
 
-// El repartidor solo ve deliveries que todavía no terminaron.
+// El repartidor ve todos los pedidos de delivery, en cualquier estado de la
+// entrega; solo las acciones (despachar/entregar) quedan restringidas al
+// repartidor asignado, no la visibilidad.
 export function visibleFor(order: Order, me: Me): boolean {
   if (me.role !== "delivery") return true;
-  const d = order.delivery;
-  return Boolean(d && (d.status === "pending_dispatch" || d.status === "on_the_way"));
+  return Boolean(order.delivery);
 }
 
 export type Tab = "orders" | "new-order" | "products" | "config";

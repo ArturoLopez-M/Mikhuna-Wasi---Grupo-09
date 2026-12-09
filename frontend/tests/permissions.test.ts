@@ -26,7 +26,11 @@ const order = (over: Partial<Order> = {}): Order => ({
   ...over,
 });
 
-const delivery = (status: "pending_dispatch" | "on_the_way", assignedTo: string | null, orderStatus: Order["status"] = "ready") =>
+const delivery = (
+  status: "pending_dispatch" | "on_the_way" | "delivered" | "failed",
+  assignedTo: string | null,
+  orderStatus: Order["status"] = "ready",
+) =>
   order({
     serviceType: "delivery",
     tableLabel: null,
@@ -66,9 +70,14 @@ describe("acciones por rol (RNF09)", () => {
     expect(availableActions(delivery("pending_dispatch", "r9"), me("admin"))).toContain("dispatch");
   });
 
-  it("el repartidor solo ve deliveries sin terminar", () => {
+  it("el repartidor ve todos los pedidos de delivery, en cualquier estado de la entrega", () => {
     expect(visibleFor(order(), me("delivery"))).toBe(false);
+    expect(visibleFor(delivery("pending_dispatch", null), me("delivery"))).toBe(true);
+    expect(visibleFor(delivery("pending_dispatch", "otro"), me("delivery"))).toBe(true);
     expect(visibleFor(delivery("on_the_way", "u1"), me("delivery"))).toBe(true);
+    expect(visibleFor(delivery("on_the_way", "otro"), me("delivery"))).toBe(true);
+    expect(visibleFor(delivery("delivered", "otro", "closed"), me("delivery"))).toBe(true);
+    expect(visibleFor(delivery("failed", "otro", "closed"), me("delivery"))).toBe(true);
     expect(visibleFor(order(), me("cocina"))).toBe(true);
   });
 
