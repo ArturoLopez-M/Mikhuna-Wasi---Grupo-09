@@ -30,6 +30,12 @@ const DELIVERY_LABELS = {
   failed: "No entregado",
 } as const;
 
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  cash: "Efectivo",
+  card: "Tarjeta",
+  digital_wallet: "Billetera digital",
+};
+
 interface Props {
   me: Me;
   orders: Order[];
@@ -149,6 +155,12 @@ function OrderCard({ order, me, api, onUpdated }: { order: Order; me: Me; api: A
           <div className="total-row">
             <span className="muted">Total</span>
             <strong>S/ {order.total}</strong>
+          </div>
+        )}
+        {order.payment && (
+          <div className="total-row">
+            <span className="muted">Pagado con</span>
+            <span>{PAYMENT_METHOD_LABELS[order.payment.method] ?? order.payment.method}</span>
           </div>
         )}
         <span className="muted">{new Date(order.createdAt).toLocaleTimeString("es-PE")}</span>
