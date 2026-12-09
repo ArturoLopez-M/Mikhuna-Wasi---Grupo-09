@@ -73,16 +73,16 @@ Formato único:
 
 ## 4. Roles y permisos
 
-Roles: `admin`, `waiter`, `kitchen`, `cashier`, `delivery` (repartidor). El admin puede hacer todo lo operativo. Todos ven todos los pedidos del restaurante. Cada acción se autoriza por separado en el backend; el `role` que recibe el frontend sirve para mostrar pantallas, nunca como control de seguridad.
+Roles: `admin`, `mesero`, `cocina`, `caja`, `delivery` (repartidor). El admin puede hacer todo lo operativo. Todos ven todos los pedidos del restaurante. Cada acción se autoriza por separado en el backend; el `role` que recibe el frontend sirve para mostrar pantallas, nunca como control de seguridad.
 
 | Acción | Roles |
 |---|---|
 | `GET /api/v1/me`, ver productos, ver pedidos | todos |
 | Crear y editar productos | admin |
-| Registrar pedido | admin, waiter |
-| `start-preparing`, `mark-ready` | kitchen, admin |
-| `cancel` | waiter (solo sus propios pedidos en `pending`), admin (`pending`, `preparing`, `ready`) |
-| `payment` (pagar y cerrar) | cashier, admin |
+| Registrar pedido | admin, mesero |
+| `start-preparing`, `mark-ready` | cocina, admin |
+| `cancel` | mesero (solo sus propios pedidos en `pending`), admin (`pending`, `preparing`, `ready`) |
+| `payment` (pagar y cerrar) | caja, admin |
 | `dispatch`, `deliver`, `delivery-failed` | delivery (solo sus entregas), admin |
 | `assign` (asignar repartidor) | admin |
 | Ver la modalidad del restaurante | todos |
@@ -115,7 +115,7 @@ No hay endpoint de salud: no forma parte del diagrama. La salud del sistema se o
   "id": "uuid",
   "fullName": "Ana Pérez",
   "email": "ana@ejemplo.com",
-  "role": "waiter",
+  "role": "mesero",
   "restaurant": { "id": "uuid", "name": "Mikhuna Central", "serviceMode": "both" }
 }
 ```
@@ -193,7 +193,7 @@ Pedido completo (misma forma en creación, detalle, lista y acciones):
 
 | Método | Ruta | Quién | Éxito |
 |---|---|---|---|
-| `POST` | `/api/v1/orders` | admin, waiter | 201 |
+| `POST` | `/api/v1/orders` | admin, mesero | 201 |
 | `GET` | `/api/v1/orders` | todos | 200 |
 | `GET` | `/api/v1/orders/{id}` | todos | 200 |
 
@@ -239,10 +239,10 @@ Todas son `POST`, no llevan cuerpo (salvo `payment`), su resultado es `200` con 
 
 | Acción | Ruta | Quién | Estado requerido | Resultado |
 |---|---|---|---|---|
-| Empezar a preparar | `/api/v1/orders/{id}/start-preparing` | kitchen, admin | `pending` | `preparing` |
-| Marcar listo | `/api/v1/orders/{id}/mark-ready` | kitchen, admin | `preparing` | `ready` |
-| Cancelar | `/api/v1/orders/{id}/cancel` | waiter (propios, `pending`), admin | `pending`, `preparing`, `ready` | `cancelled` |
-| Pagar y cerrar | `/api/v1/orders/{id}/payment` | cashier, admin | `ready` | `closed` |
+| Empezar a preparar | `/api/v1/orders/{id}/start-preparing` | cocina, admin | `pending` | `preparing` |
+| Marcar listo | `/api/v1/orders/{id}/mark-ready` | cocina, admin | `preparing` | `ready` |
+| Cancelar | `/api/v1/orders/{id}/cancel` | mesero (propios, `pending`), admin | `pending`, `preparing`, `ready` | `cancelled` |
+| Pagar y cerrar | `/api/v1/orders/{id}/payment` | caja, admin | `ready` | `closed` |
 
 **Orden de verificación** en todas las acciones: (1) rol de la ruta, `403`; (2) el pedido existe en el restaurante del usuario, `404`; (3) regla de propiedad si aplica, `403`; (4) estado, `409 INVALID_ORDER_STATUS`. En `payment` el orden cambia: (4) pago existente, `409 ORDER_ALREADY_PAID`; (5) estado, `409 INVALID_ORDER_STATUS`; (6) monto, `409 PAYMENT_AMOUNT_MISMATCH`.
 

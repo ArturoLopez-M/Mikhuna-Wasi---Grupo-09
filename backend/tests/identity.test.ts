@@ -10,7 +10,7 @@ const RESTAURANT_ID = "11111111-1111-4111-8111-111111111111";
 
 const userRow = (over: Record<string, unknown> = {}): Handler => [
   /FROM users/,
-  () => [{ id: USER_ID, restaurant_id: RESTAURANT_ID, role: "waiter", is_active: true, ...over }],
+  () => [{ id: USER_ID, restaurant_id: RESTAURANT_ID, role: "mesero", is_active: true, ...over }],
 ];
 
 function setup(handlers: Handler[]) {
@@ -75,7 +75,7 @@ describe("identidad correcta", () => {
 
   it("el rol de la base se respeta: un cajero no puede crear pedidos (403)", async () => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const t = setup([userRow({ role: "cashier" })]);
+    const t = setup([userRow({ role: "caja" })]);
     const res = await request(t.app)
       .post(PROTECTED)
       .send({ tableLabel: "M", items: [{ productId: "55555555-5555-4555-8555-555555555555", quantity: 1 }] });

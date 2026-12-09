@@ -66,7 +66,7 @@ export const pedidosRoutes: readonly Route[] = [
   {
     method: "POST",
     resource: ORDERS,
-    roles: ["admin", "waiter"],
+    roles: ["admin", "mesero"],
     event: "order.created",
     async handle(db, req) {
       const input = parseInput(createOrderSchema, req.body);
@@ -90,7 +90,7 @@ export const pedidosRoutes: readonly Route[] = [
   {
     method: "POST",
     resource: `${ORDER}/cancel`,
-    roles: ["waiter", "admin"],
+    roles: ["mesero", "admin"],
     event: "order.cancelled",
     async handle(db, req) {
       expectNoBody(req);
@@ -104,7 +104,7 @@ export const cocinaRoutes: readonly Route[] = [
   {
     method: "POST",
     resource: `${ORDER}/start-preparing`,
-    roles: ["kitchen", "admin"],
+    roles: ["cocina", "admin"],
     event: "order.preparing",
     async handle(db, req) {
       expectNoBody(req);
@@ -114,7 +114,7 @@ export const cocinaRoutes: readonly Route[] = [
   {
     method: "POST",
     resource: `${ORDER}/mark-ready`,
-    roles: ["kitchen", "admin"],
+    roles: ["cocina", "admin"],
     event: "order.ready",
     async handle(db, req) {
       expectNoBody(req);
@@ -128,7 +128,7 @@ export const pagosRoutes: readonly Route[] = [
   {
     method: "POST",
     resource: `${ORDER}/payment`,
-    roles: ["cashier", "admin"],
+    roles: ["caja", "admin"],
     event: "order.paid",
     async handle(db, req) {
       const input = parseInput(paymentSchema, req.body);

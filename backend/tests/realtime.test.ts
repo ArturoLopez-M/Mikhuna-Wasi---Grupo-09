@@ -21,8 +21,8 @@ const quiet = () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 };
 
-const kitchen = asRole("kitchen");
-const resolveKitchen: ResolveIdentity = async () => kitchen;
+const cocina = asRole("cocina");
+const resolveCocina: ResolveIdentity = async () => cocina;
 
 // ---------------------------------------------------------------------------
 // WebSocket: $connect y $disconnect (Lambda Lectura y Configuración)
@@ -40,7 +40,7 @@ describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
     const c = fakeConnections();
     const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
       connections: c.connections,
-      resolve: resolveKitchen,
+      resolve: resolveCocina,
     });
 
     expect(res.statusCode).toBe(200);
@@ -48,7 +48,7 @@ describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
       connectionId: "c1",
       restaurantId: RESTAURANT,
       userId: USER,
-      role: "kitchen",
+      role: "cocina",
     });
   });
 
@@ -60,7 +60,7 @@ describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
     const c = fakeConnections();
     const res = await handleWebSocketEvent(scriptedDb().db, event(sub), {
       connections: c.connections,
-      resolve: resolveKitchen,
+      resolve: resolveCocina,
     });
 
     expect(res.statusCode).toBe(401);
@@ -83,7 +83,7 @@ describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
 
   it("sin la tabla Conexiones configurada se rechaza con 503: la pantalla consulta cada 15 s", async () => {
     const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
-      resolve: resolveKitchen,
+      resolve: resolveCocina,
     });
     expect(res.statusCode).toBe(503);
   });
@@ -94,7 +94,7 @@ describe("WebSocket $connect (después del Autorizador WebSocket)", () => {
     c.state.down = true;
     const res = await handleWebSocketEvent(scriptedDb().db, event("sub-cocina"), {
       connections: c.connections,
-      resolve: resolveKitchen,
+      resolve: resolveCocina,
     });
     expect(res.statusCode).toBe(503);
   });
@@ -104,11 +104,11 @@ describe("WebSocket $disconnect", () => {
   const disconnect = { requestContext: { routeKey: "$disconnect", connectionId: "c1" } };
 
   it("borra la conexión de la tabla", async () => {
-    const c = fakeConnections([{ connectionId: "c1", restaurantId: RESTAURANT, userId: USER, role: "kitchen" }]);
+    const c = fakeConnections([{ connectionId: "c1", restaurantId: RESTAURANT, userId: USER, role: "cocina" }]);
 
     const res = await handleWebSocketEvent(scriptedDb().db, disconnect, {
       connections: c.connections,
-      resolve: resolveKitchen,
+      resolve: resolveCocina,
     });
 
     expect(res.statusCode).toBe(200);
@@ -121,7 +121,7 @@ describe("WebSocket $disconnect", () => {
     c.state.down = true;
     const res = await handleWebSocketEvent(scriptedDb().db, disconnect, {
       connections: c.connections,
-      resolve: resolveKitchen,
+      resolve: resolveCocina,
     });
     expect(res.statusCode).toBe(200);
   });
@@ -149,7 +149,7 @@ const preparable: Handler[] = [
 
 function consumer(handlers: Handler[], c = fakeCache(), e = fakeEvents()) {
   const t = scriptedDb(handlers);
-  const handler = createQueueHandler(cocinaRoutes, () => t.db, resolveKitchen, () => ({
+  const handler = createQueueHandler(cocinaRoutes, () => t.db, resolveCocina, () => ({
     cache: c.cache,
     events: e.events,
   }));
@@ -303,7 +303,7 @@ describe("GET /orders/{id} con ElastiCache", () => {
     c.values.set(orderCacheKey(RESTAURANT, ORDER), JSON.stringify({ id: ORDER, cached: true }));
     const t = scriptedDb(orderView());
 
-    const res = await handleRestEvent(t.db, lecturaRoutes, event, resolveKitchen, { cache: c.cache });
+    const res = await handleRestEvent(t.db, lecturaRoutes, event, resolveCocina, { cache: c.cache });
 
     expect(res.body).toEqual({ id: ORDER, cached: true });
     expect(t.calls).toHaveLength(0);
@@ -313,7 +313,7 @@ describe("GET /orders/{id} con ElastiCache", () => {
     const c = fakeCache();
     const t = scriptedDb(orderView());
 
-    const res = await handleRestEvent(t.db, lecturaRoutes, event, resolveKitchen, { cache: c.cache });
+    const res = await handleRestEvent(t.db, lecturaRoutes, event, resolveCocina, { cache: c.cache });
 
     expect(res.status).toBe(200);
     expect(t.calls.length).toBeGreaterThan(0);
@@ -325,7 +325,7 @@ describe("GET /orders/{id} con ElastiCache", () => {
     c.values.set(orderCacheKey("otro-restaurante", ORDER), JSON.stringify({ id: ORDER }));
     const t = scriptedDb(orderView({ found: false }));
 
-    const res = await handleRestEvent(t.db, lecturaRoutes, event, resolveKitchen, { cache: c.cache });
+    const res = await handleRestEvent(t.db, lecturaRoutes, event, resolveCocina, { cache: c.cache });
 
     expect(res.status).toBe(404);
   });
@@ -334,7 +334,7 @@ describe("GET /orders/{id} con ElastiCache", () => {
     quiet();
     const c = fakeCache();
     c.state.down = true;
-    const res = await handleRestEvent(scriptedDb(orderView()).db, lecturaRoutes, event, resolveKitchen, {
+    const res = await handleRestEvent(scriptedDb(orderView()).db, lecturaRoutes, event, resolveCocina, {
       cache: c.cache,
     });
 

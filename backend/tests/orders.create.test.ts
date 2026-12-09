@@ -60,7 +60,7 @@ const happyPath: Handler[] = [
 ];
 
 describe("POST /orders: permisos", () => {
-  it.each(["kitchen", "cashier"] as const)("%s no puede crear (403)", async (role) => {
+  it.each(["cocina", "caja"] as const)("%s no puede crear (403)", async (role) => {
     const t = setup(role);
     const res = await request(t.app).post(URL).send(valid);
 
@@ -68,7 +68,7 @@ describe("POST /orders: permisos", () => {
     expect(t.calls).toHaveLength(0);
   });
 
-  it.each(["waiter", "admin"] as const)("%s puede crear (201)", async (role) => {
+  it.each(["mesero", "admin"] as const)("%s puede crear (201)", async (role) => {
     const t = setup(role, happyPath);
     const res = await request(t.app).post(URL).send(valid);
 
@@ -102,7 +102,7 @@ describe("POST /orders: validación del cuerpo (400, sin tocar la base)", () => 
   ];
 
   it.each(cases)("%s", async (_name, body, field) => {
-    const t = setup("waiter");
+    const t = setup("mesero");
     const res = await request(t.app).post(URL).send(body as object);
 
     expect(res.status).toBe(400);
@@ -114,7 +114,7 @@ describe("POST /orders: validación del cuerpo (400, sin tocar la base)", () => 
 
 describe("POST /orders: reglas de negocio", () => {
   it("crea el pedido copiando nombre y precio desde la base, no desde el cliente", async () => {
-    const t = setup("waiter", happyPath);
+    const t = setup("mesero", happyPath);
     const res = await request(t.app)
       .post(URL)
       .send({
@@ -144,7 +144,7 @@ describe("POST /orders: reglas de negocio", () => {
   });
 
   it("restaurante y creador salen de la identidad, y el tableLabel llega recortado", async () => {
-    const t = setup("waiter", happyPath);
+    const t = setup("mesero", happyPath);
     await request(t.app).post(URL).send({ ...valid, tableLabel: "  Mesa 4  " });
 
     expect(t.paramsOf(/FROM products/)![0]).toBe(RESTAURANT);
@@ -155,14 +155,14 @@ describe("POST /orders: reglas de negocio", () => {
   });
 
   it("aislamiento: todas las consultas van acotadas al restaurante", async () => {
-    const t = setup("waiter", happyPath);
+    const t = setup("mesero", happyPath);
     await request(t.app).post(URL).send(valid);
 
     expect(isolated(t.calls)).toBe(true);
   });
 
   it("un mismo producto puede repetirse: se consulta una vez y se insertan dos líneas", async () => {
-    const t = setup("waiter", happyPath);
+    const t = setup("mesero", happyPath);
     const res = await request(t.app)
       .post(URL)
       .send({ tableLabel: "M", items: [{ productId: P1, quantity: 1 }, { productId: P1, quantity: 3 }] });
@@ -174,7 +174,7 @@ describe("POST /orders: reglas de negocio", () => {
 
   it("producto inexistente o de otro restaurante: 400 sin escribir nada", async () => {
     // El catálogo del restaurante solo conoce P1: P2 "no existe" para él.
-    const t = setup("waiter", [
+    const t = setup("mesero", [
       [/FROM products/, () => [{ id: P1, name: "Lomo saltado", price: "35.00", is_available: true }]],
     ]);
     const res = await request(t.app)
@@ -190,7 +190,7 @@ describe("POST /orders: reglas de negocio", () => {
   });
 
   it("producto no disponible: 409 PRODUCT_UNAVAILABLE indicando la línea, sin escribir nada", async () => {
-    const t = setup("waiter", [products(false)]);
+    const t = setup("mesero", [products(false)]);
     const res = await request(t.app)
       .post(URL)
       .send({ tableLabel: "M", items: [{ productId: P1, quantity: 1 }, { productId: P2, quantity: 1 }] });
@@ -203,7 +203,7 @@ describe("POST /orders: reglas de negocio", () => {
   });
 
   it("si falla el INSERT de una línea, se hace ROLLBACK y responde 500", async () => {
-    const t = setup("waiter", [
+    const t = setup("mesero", [
       ...happyPath.filter(([re]) => !/order_items/.test(re.source)),
       [/INSERT INTO order_items/, () => new Error("fallo simulado")],
     ]);

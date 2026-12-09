@@ -29,7 +29,7 @@ const row = (id: string, expiresAt = NOW + 100) => ({
   connectionId: id,
   restaurantId: RESTAURANT,
   userId: USER,
-  role: "kitchen",
+  role: "cocina",
   expiresAt,
 });
 
@@ -38,7 +38,7 @@ describe("tabla Conexiones en DynamoDB", () => {
     const d = fakeDoc();
     const store = createDynamoConnectionStore("Conexiones-dev", d.client, () => NOW_MS);
 
-    await store.save("c1", asRole("kitchen"));
+    await store.save("c1", asRole("cocina"));
 
     const cmd = d.sent[0] as PutCommand;
     expect(cmd).toBeInstanceOf(PutCommand);
@@ -77,7 +77,7 @@ describe("tabla Conexiones en DynamoDB", () => {
     const d = fakeDoc(() => ({ Items: [] }));
     const store = createDynamoConnectionStore("Conexiones-dev", d.client, () => NOW_MS);
 
-    await store.byRestaurantRoles(RESTAURANT, ["waiter", "cashier", "waiter"]);
+    await store.byRestaurantRoles(RESTAURANT, ["mesero", "caja", "mesero"]);
 
     const inputs = d.sent.map((c) => (c as QueryCommand).input);
     expect(inputs).toHaveLength(2);
@@ -85,7 +85,7 @@ describe("tabla Conexiones en DynamoDB", () => {
       expect(input.IndexName).toBe(RESTAURANT_ROLE_INDEX);
       expect(input.KeyConditionExpression).toBe("restaurantId = :r AND #role = :role");
     }
-    expect(inputs.map((i) => i.ExpressionAttributeValues?.[":role"])).toEqual(["waiter", "cashier"]);
+    expect(inputs.map((i) => i.ExpressionAttributeValues?.[":role"])).toEqual(["mesero", "caja"]);
     expect(inputs[0]!.ExpressionAttributeValues?.[":r"]).toBe(RESTAURANT);
   });
 });

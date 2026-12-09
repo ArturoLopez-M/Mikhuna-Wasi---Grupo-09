@@ -15,7 +15,7 @@ const routes: Route[] = [
   {
     method: "POST",
     resource: "/solo-cocina",
-    roles: ["kitchen", "admin"],
+    roles: ["cocina", "admin"],
     handle: async () => ({ status: 200, body: { ok: true } }),
   },
   {
@@ -36,7 +36,7 @@ const routes: Route[] = [
   },
 ];
 
-function req(method: string, resource: string, role: Role = "waiter"): ApiRequest {
+function req(method: string, resource: string, role: Role = "mesero"): ApiRequest {
   return { method, resource, params: {}, query: {}, headers: {}, body: undefined, identity: asRole(role) };
 }
 
@@ -51,13 +51,13 @@ describe("dispatch", () => {
   });
 
   it("el método también cuenta: GET de una ruta POST da 404", async () => {
-    const res = await dispatch(fakeDb(), routes, req("GET", "/solo-cocina", "kitchen"));
+    const res = await dispatch(fakeDb(), routes, req("GET", "/solo-cocina", "cocina"));
     expect(res.status).toBe(404);
   });
 
   it("rol no permitido: 403 FORBIDDEN y se registra el intento", async () => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const res = await dispatch(fakeDb(), routes, req("POST", "/solo-cocina", "cashier"));
+    const res = await dispatch(fakeDb(), routes, req("POST", "/solo-cocina", "caja"));
 
     expect(res.status).toBe(403);
     expect((res.body as any).error.code).toBe("FORBIDDEN");
@@ -69,13 +69,13 @@ describe("dispatch", () => {
     spy.mockRestore();
   });
 
-  it.each(["kitchen", "admin"] as const)("%s está permitido", async (role) => {
+  it.each(["cocina", "admin"] as const)("%s está permitido", async (role) => {
     const res = await dispatch(fakeDb(), routes, req("POST", "/solo-cocina", role));
     expect(res).toEqual({ status: 200, body: { ok: true } });
   });
 
   it("sin roles declarados, cualquier rol autenticado pasa", async () => {
-    const res = await dispatch(fakeDb(), routes, req("GET", "/abierta", "cashier"));
+    const res = await dispatch(fakeDb(), routes, req("GET", "/abierta", "caja"));
     expect(res.status).toBe(200);
   });
 
