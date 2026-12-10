@@ -1,4 +1,4 @@
-# Mikhuna Wasi
+# Mikhuna Wasi - Grupo 09
 
 Sistema web SaaS para la gestión de operaciones de restaurantes. Permite centralizar la administración de productos, pedidos, preparación y pagos en una plataforma accesible desde un navegador web.
 
@@ -62,11 +62,9 @@ La solución está prevista para desplegarse en Amazon Web Services (AWS), utili
 | Amazon Aurora PostgreSQL Serverless v2 | Almacenamiento persistente de los datos. |
 | Amazon CloudWatch | Registro y supervisión de la ejecución. |
 
-El informe de diseño de la Primera Unidad agrega Route 53, AWS WAF, API Gateway WebSocket, Amazon SQS con DLQ, Amazon ElastiCache (Redis), Amazon RDS Proxy, AWS Backup y Amazon SNS, sobre una VPC con subredes privadas en dos zonas de disponibilidad.
+El informe de diseño de la Primera Unidad agrega AWS WAF, API Gateway WebSocket, Amazon SQS con DLQ, Amazon ElastiCache (Redis), Amazon RDS Proxy, AWS Backup y Amazon SNS, sobre una VPC con subredes privadas en dos zonas de disponibilidad. El sistema se accede por el dominio por defecto de CloudFront, sin un dominio propio (Route 53 no se usa).
 
-El estado real de implementación de cada servicio y requisito está en el [README principal](../README.md#estado-de-implementación).
-
-La configuración definitiva de estos servicios se realizará de acuerdo con los requisitos de integración, seguridad y despliegue.
+El detalle de cada servicio y cómo cumple los requisitos no funcionales está en el [README principal](../README.md#requisitos-no-funcionales).
 
 ## Modelo de datos
 
@@ -111,5 +109,3 @@ El despliegue está previsto en AWS y contempla los siguientes pasos generales:
 7. Consultar los registros y errores mediante Amazon CloudWatch.
 
 La configuración de red, permisos y conectividad se realizará según los requisitos de cada servicio.
-
-Los procedimientos detallados de configuración y despliegue se documentarán conforme avance la implementación.
